@@ -1,0 +1,3 @@
+/home/daniele949/Desktop/lab1/build/CMakeFiles/main.dir
+/home/daniele949/Desktop/lab1/build/CMakeFiles/edit_cache.dir
+/home/daniele949/Desktop/lab1/build/CMakeFiles/rebuild_cache.dir
