@@ -24,12 +24,15 @@ metronome::~metronome() {}
 
 
 void metronome::switch_mode(){
-    
+    if(m_timing)
+        stop_timing();
+    else
+        start_timing();
 }
 
 void metronome::start_timing() {
     m_timing = true;
-    m_beat_count = 0; // Azzera i campioni per una nuova misurazione
+    m_beat_count = 0; // reset values when starting timing
     m_last_tap_ms = 0;
     for (int i = 0; i < beat_samples; ++i) {
         m_beats[i] = 0;
@@ -39,7 +42,7 @@ void metronome::start_timing() {
 void metronome::stop_timing() {
     m_timing = false;
     
-    // Quando usciamo dal learn mode, se abbiamo abbastanza campioni calcoliamo il BPM
+    // In PLAY mode we can calculate BMP value
     if (m_beat_count >= beat_samples) {
         int total_ms = 0;
         
@@ -61,33 +64,32 @@ void metronome::stop_timing() {
 }
 
 void metronome::tap() {
-    if (!m_timing) return; // Sicurezza: se non siamo in learn mode, ignora.
+    if (!m_timing) return; // Ignore it if we are not in learning mode
 
     int current_ms = get_current_ms();
 
-    // Se è il primo tap in assoluto, registriamo solo il tempo e usciamo
-    // (non possiamo ancora calcolare un delta)
+    // If is the first tap, just record the time and return
+    // Is impossible to calculate a delta yet
     if (m_last_tap_ms == 0) {
         m_last_tap_ms = current_ms;
         return; 
     }
 
-    // 1. Calcola la differenza di tempo dall'ultimo tap
+    // Calculate the time difference between the current tap and the previous one
     int delta_ms = current_ms - m_last_tap_ms;
     
-    // 2. Registra questo istante come "ultimo tap" per la prossima volta
+    // Save the current tap for the next delta calculation
     m_last_tap_ms = current_ms;
 
-    // 3. Shift Register: sposta tutti i vecchi valori verso sinistra di una posizione
-    // Esempio con 3 samples: beats[0] = beats[1], beats[1] = beats[2]
+    // Shift register
     for (int i = 0; i < beat_samples - 1; ++i) {
         m_beats[i] = m_beats[i + 1];
     }
 
-    // 4. Inserisci il nuovo delta nell'ultima posizione disponibile
+    // Insert the new delta at the end of array
     m_beats[beat_samples - 1] = delta_ms;
 
-    // 5. Incrementa il contatore dei tap (fino a un massimo pari alla dimensione dell'array)
+    // Increase the count of recorded beats, not exceeding the maximux allowed
     if (m_beat_count < beat_samples) {
         m_beat_count++;
     }
@@ -100,12 +102,12 @@ void metronome::set_bpm(int new_bpm) {
     m_current_bpm = new_bpm;
 
     if (new_bpm > 0) {
-        // Aggiorna il massimo
+        // Update maximum 
         if (new_bpm > m_max_bpm) {
             m_max_bpm = new_bpm;
         }
         
-        // Aggiorna il minimo (gestendo il caso in cui sia ancora a 0, cioè "non settato")
+        // Update minimum
         if (m_min_bpm == 0 || new_bpm < m_min_bpm) {
             m_min_bpm = new_bpm;
         }
@@ -127,9 +129,16 @@ int metronome::get_bpm(){
 }
 
 std::string metronome::get_mode(){
-    if(m_timing){
+    if(m_timing)
         return "learn";
-    }
     else
         return "play";
+}
+
+void metronome::reset_min() {
+    m_min_bpm = 0;
+}
+
+void metronome::reset_max() {
+    m_max_bpm = 0;
 }
