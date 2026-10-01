@@ -1,0 +1,66 @@
+\documentclass[11pt, a4paper]{article}
+\nocite{*} % Dice a LaTeX di considerare tutte le fonti anche se non citate esplicitamente
+\bibliographystyle{plain} % Imposta uno stile base per evitare l'errore "no \bibstyle command"
+
+% --- PACCHETTI DI BASE ---
+\usepackage[utf8]{inputenc}       
+\usepackage[italian]{babel}       
+\usepackage[margin=2cm]{geometry}  
+\usepackage{graphicx}             
+\usepackage{hyperref}             
+\usepackage{booktabs}   
+\usepackage{xcolor} % Permette di usare i colori nel documento
+\usepackage{tabularx}             
+\usepackage{makecell}             % <--- AGGIUNTO: Risolve l'errore "Undefined control sequence"
+\newcolumntype{Y}{>{\centering\arraybackslash}X} 
+% --- CONFIGURAZIONI ---
+\setlength{\parskip}{0.8em}       
+\setlength{\parindent}{0em}       
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+
+\begin{document}
+
+% --- TITOLO PRINCIPALE ---
+{\LARGE \textbf{\textcolor{blue}{Lab1 - Virtual Smart Space (VSS)}}}\\[2.5em]
+
+% --- BLOCCO INFORMAZIONI GRUPPO E MEMBRI ---
+% Nota: l'opzione [demo] o il comando \includegraphics abilitano una modalità sicura se i file mancano
+\begin{tabularx}{\textwidth}{@{} Y Y Y @{}}
+    \multicolumn{3}{@{}l}{\textbf{Group name:} FDF} \\  
+    % \multicolumn{3}{@{}l}{\textbf{VSS name:} FDF} \\
+    \multicolumn{3}{@{}l}{\textbf{Members:}} \\ 
+    \makecell*[c]{\includegraphics[width=4.2cm, height=6.5cm]{duke.jpeg} \\ \vspace{0.2em} \small Filippo Del Duca} & 
+    \makecell*[c]{\includegraphics[width=5.2cm, height=6.5cm]{pippo.jpeg} \\ \vspace{0.2em} \small Filippo Gallinella} &
+    \makecell*[c]{\includegraphics[width=4.2cm, height=6.5cm]{daniele.jpeg} \\ \vspace{0.2em} \small Daniele Maccagnan} \\
+\end{tabularx}
+
+% \vspace{0.5cm}
+
+% --- LINK DIMOSTRAZIONE ---
+\subsection*{\underline{\href{https://liveunibo-my.sharepoint.com/:v:/g/personal/filippo_gallinella_studio_unibo_it/IQD2ceSzr3qFRoZA37UnwU44AbQqxruTQLaujWRBstdZuIs?nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&e=VyuLP8}{Video Demonstration Here}}}
+
+% --- DESCRIZIONE DEL PROGETTO ---
+\section*{Project Description}
+For this first assignment our group created the FDF Virtual Smart Space.
+We configured a private wireless network connecting the Cloud, Edge, and
+IoT Platform layers and established a secure SSH connection from our laptops to the
+Raspberry Pi.
+
+To demonstrate that the system is effectively working we created a little circuit composed of a button and a LED, using also resistors for the pull-down network.
+When the button is pressed the LED lights up, until the button is released. We used C++ for the coding part of the assignment.
+The LED was connected in Input to the GPIO25 pin, and the button to GPIO21.
+The test was very simple but demonstrates efficiently the validity of the IoT infrastructure.
+
+% --- DISTRIBUZIONE DEL LAVORO ---
+\section*{Distribution of Effort}
+The development of the FDF VSS was executed through a fully collaborative approach. 
+Filippo G. and Filippo D. mainly worked on the circuit and on the code, while Daniele worked on setting up the Raspberry and creating the ssh connection.
+All the 3 were involved in the testing phase, and everyone was an important piece for the completion of the assignment. 
+\subsection*{Relative \% of Effort}
+\begin{itemize}
+    \item Filippo Del Duca : 33.3\%
+    \item Deniele Maccagnan : 33.3\%
+    \item Filippo Gallinella : 33.3\%
+\end{itemize}
+
+\end{document}
