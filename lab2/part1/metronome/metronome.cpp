@@ -30,7 +30,7 @@ void metronome::switch_mode(){
         start_timing();
 }
 
-void metronome::start_timing() {
+void metronome::start_timing() { //LEARNING mode
     m_timing = true;
     m_beat_count = 0; // reset values when starting timing
     m_last_tap_ms = 0;
