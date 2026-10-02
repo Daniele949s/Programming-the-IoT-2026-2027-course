@@ -1,6 +1,9 @@
 #include "metronome.hpp"
 #include <chrono>
 #include <string>
+using std::cout;
+using std::endl;
+
 
 int get_current_ms(){
     auto now=std::chrono::steady_clock::now();
@@ -30,10 +33,11 @@ void metronome::switch_mode(){
         start_timing();
 }
 
-void metronome::start_timing() {
+void metronome::start_timing() { //LEARNING mode
     m_timing = true;
     m_beat_count = 0; // reset values when starting timing
     m_last_tap_ms = 0;
+    m_current_bpm = 0;
     for (int i = 0; i < beat_samples; ++i) {
         m_beats[i] = 0;
     }
@@ -65,6 +69,7 @@ void metronome::stop_timing() {
 
 void metronome::tap() {
     if (!m_timing) return; // Ignore it if we are not in learning mode
+    std::cout << "registered rising edge TAP." << std::endl;
 
     int current_ms = get_current_ms();
 
@@ -81,13 +86,13 @@ void metronome::tap() {
     // Save the current tap for the next delta calculation
     m_last_tap_ms = current_ms;
 
-    // Shift register
-    for (int i = 0; i < beat_samples - 1; ++i) {
-        m_beats[i] = m_beats[i + 1];
+    // Shift register right
+    for (int i = beat_samples -1 ; i > 0; i--) {
+        m_beats[i] = m_beats[i - 1];
     }
 
     // Insert the new delta at the end of array
-    m_beats[beat_samples - 1] = delta_ms;
+    m_beats[0] = delta_ms;
 
     // Increase the count of recorded beats, not exceeding the maximux allowed
     if (m_beat_count < beat_samples) {
@@ -95,9 +100,6 @@ void metronome::tap() {
     }
 }
 
-// ---------------------------------------------------------
-// IMPOSTAZIONE MANUALE (DA REST API O DA STOP_TIMING)
-// ---------------------------------------------------------
 void metronome::set_bpm(int new_bpm) {
     m_current_bpm = new_bpm;
 
