@@ -34,11 +34,14 @@ void blink() {
 	auto pulse = std::chrono::milliseconds(50);;
 	int bpm = 0;
 
-	bpm=my_metronome.get_bpm();
-	mode=my_metronome.get_mode(); // non sarebbe meglio fare la lettura dentro il while?
+	
 
 	while(true){
+		mode=my_metronome.get_mode();
+
 		if(mode == "play"){
+			bpm=my_metronome.get_bpm();
+			
 			if (bpm==0){
 				digitalWrite(LED_GREEN,LOW);
 			}
