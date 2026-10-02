@@ -4,27 +4,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IoT Metronome Dashboard</title>
+    <title>Metronome Dashboard</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
     <div class="dashboard-container">
-        <!-- Header -->
+        <!-- Titolo e stato -->
         <div class="header">
-            <h1>⏱️ Metronome</h1>
+            <h1>Metronome</h1>
             <span id="connection-status" class="status-badge connecting">Connecting...</span>
         </div>
 
-        <!-- Main Visualizer (Pulse + Current BPM) -->
+        <!-- BPM attuale -->
         <div class="metronome-visual">
-            <div id="visual-led" class="pulse-indicator"></div>
             <div id="current-bpm" class="bpm-number">--</div>
             <div class="bpm-label">Current BPM</div>
-            <div id="visual-tempo-name" class="tempo-name">Standby</div>
         </div>
 
-        <!-- Min & Max Metrics -->
+        <!-- Min e Max -->
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-header">
@@ -43,15 +41,13 @@
             </div>
         </div>
 
-        <!-- Controls Section -->
+        <!-- Controlli -->
         <div class="control-section">
-            <!-- Set BPM Input -->
             <div class="input-group">
-                <input type="number" id="input-bpm" placeholder="Enter BPM (1-300)" min="1" max="300">
+                <input type="number" id="input-bpm" placeholder="BPM (1-300)" min="1" max="300">
                 <button class="btn btn-primary" onclick="setBpm()">Set BPM</button>
             </div>
 
-            <!-- Quick Presets -->
             <div class="presets">
                 <button class="preset-btn" onclick="setBpm(60)">60</button>
                 <button class="preset-btn" onclick="setBpm(90)">90</button>
@@ -60,25 +56,8 @@
                 <button class="preset-btn" onclick="setBpm(180)">180</button>
             </div>
 
-            <!-- Refresh Button -->
-            <button class="btn btn-secondary" onclick="fetchAllData()">🔄 Refresh Stats</button>
+            <button class="btn btn-secondary" onclick="fetchAll()">Refresh Stats</button>
         </div>
-
-        <!-- Settings (Raspberry Pi Address & Auto-refresh) -->
-        <details class="settings-drawer">
-            <summary>⚙️ Connection Settings</summary>
-            <div class="settings-content">
-                <label for="api-url" style="color: var(--text-muted); font-size: 0.8rem;">Raspberry Pi Endpoint:</label>
-                <div class="input-group">
-                    <input type="text" id="api-url" placeholder="http://192.168.8.x:8080">
-                    <button class="btn btn-primary" style="padding: 0.5rem 1rem;" onclick="updateApiBase()">Save</button>
-                </div>
-                <div class="auto-refresh-row">
-                    <label for="auto-refresh-toggle">Live polling (every 1.5s):</label>
-                    <input type="checkbox" id="auto-refresh-toggle" checked onchange="togglePolling()">
-                </div>
-            </div>
-        </details>
     </div>
 
     <script src="app.js"></script>
