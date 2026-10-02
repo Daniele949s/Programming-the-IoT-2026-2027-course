@@ -172,15 +172,13 @@ int main() {
 			my_metronome.tap();
 
 			if(my_metronome.get_mode() == "learn"){
-				std::cout << "START MONITORING: reset." << std::endl;
-
+				std::cout << "START LEARNING." << std::endl;
 				digitalWrite(LED_RED, HIGH);
-				std::this_thread::sleep_for(10ms);
+				std::this_thread::sleep_for(20ms);
 				digitalWrite(LED_RED, LOW);
 			}
 		}	
 		last_tap=btn_tap_pressed;
-
 		std::this_thread::sleep_for(30ms);
 	}
 

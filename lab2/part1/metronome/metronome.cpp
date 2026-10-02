@@ -1,6 +1,9 @@
 #include "metronome.hpp"
 #include <chrono>
 #include <string>
+using std::cout;
+using std::endl;
+
 
 int get_current_ms(){
     auto now=std::chrono::steady_clock::now();
@@ -66,6 +69,7 @@ void metronome::stop_timing() {
 
 void metronome::tap() {
     if (!m_timing) return; // Ignore it if we are not in learning mode
+    std::cout << "registered rising edge TAP." << std::endl;
 
     int current_ms = get_current_ms();
 
