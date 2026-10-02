@@ -32,9 +32,10 @@ void blink() {
 	bool on = false;
 	long period = 0;
 	auto pulse = std::chrono::milliseconds(50);;
+	int bpm = 0;
 
 	bpm=my_metronome.get_bpm();
-	mode=my_metronome.get_mode();
+	mode=my_metronome.get_mode(); // non sarebbe meglio fare la lettura dentro il while?
 
 	while(true){
 		if(mode == "play"){
@@ -49,6 +50,9 @@ void blink() {
 			std::this_thread::sleep_for(pulse); //duration of the pulse
 			digitalWrite(LED_GREEN, LOW);
 			std::this_thread::sleep_for(period-pulse);
+		} else {
+			digitalWrite(LED_GREEN, LOW);
+            std::this_thread::sleep_for(50ms);
 		}
 	}
 }
