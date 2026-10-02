@@ -13,27 +13,14 @@ async function fetchAll() {
         const resMax = await fetch(`${url}/bpm/max`);
         const dataMax = await resMax.json();
         document.getElementById("max-bpm").innerText = dataMax.max;
-
-        const status = document.getElementById("connection-status");
-        if (status) {
-            status.innerText = "Connected";
-            status.className = "status-badge connected";
-        }
     } catch (e) {
-        const status = document.getElementById("connection-status");
-        if (status) {
-            status.innerText = "Offline";
-            status.className = "status-badge offline";
-        }
+        console.error(e);
     }
 }
 
-async function setBpm(val) {
-    let bpm = val;
-    if (!bpm) {
-        const input = document.getElementById("input-bpm");
-        bpm = parseInt(input.value);
-    }
+async function setBpm() {
+    const input = document.getElementById("input-bpm");
+    const bpm = parseInt(input.value);
     if (!bpm || isNaN(bpm)) return;
 
     await fetch(`${url}/bpm/`, {
@@ -42,9 +29,7 @@ async function setBpm(val) {
         body: JSON.stringify({ bpm: bpm })
     });
 
-    const input = document.getElementById("input-bpm");
-    if (input) input.value = "";
-
+    input.value = "";
     fetchAll();
 }
 

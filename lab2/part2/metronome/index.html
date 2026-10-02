@@ -10,10 +10,9 @@
 
 <body>
     <div class="dashboard-container">
-        <!-- Titolo e stato -->
+        <!-- Titolo -->
         <div class="header">
             <h1>Metronome</h1>
-            <span id="connection-status" class="status-badge connecting">Connecting...</span>
         </div>
 
         <!-- BPM attuale -->
@@ -44,16 +43,8 @@
         <!-- Controlli -->
         <div class="control-section">
             <div class="input-group">
-                <input type="number" id="input-bpm" placeholder="BPM (1-300)" min="1" max="300">
+                <input type="number" id="input-bpm" placeholder="BPM" min="1" max="300">
                 <button class="btn btn-primary" onclick="setBpm()">Set BPM</button>
-            </div>
-
-            <div class="presets">
-                <button class="preset-btn" onclick="setBpm(60)">60</button>
-                <button class="preset-btn" onclick="setBpm(90)">90</button>
-                <button class="preset-btn" onclick="setBpm(120)">120</button>
-                <button class="preset-btn" onclick="setBpm(140)">140</button>
-                <button class="preset-btn" onclick="setBpm(180)">180</button>
             </div>
 
             <button class="btn btn-secondary" onclick="fetchAll()">Refresh Stats</button>
