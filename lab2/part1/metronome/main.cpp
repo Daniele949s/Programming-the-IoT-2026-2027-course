@@ -10,11 +10,11 @@ using namespace std::chrono_literals;
 #include <string>
 
 // ** Remember to update these numbers to your personal setup. **
-#define BTN_bpm 21
-#define BTN_MODE 22
+#define BTN_bpm 26
+#define BTN_MODE 21
 
-#define LED_GREEN 25
-#define LED_RED 26
+#define LED_GREEN 24
+#define LED_RED 25
 
 
 metronome my_metronome; // Global instance of the metronome class;
@@ -24,13 +24,13 @@ volatile bool btn_mode_pressed = false;
 volatile bool btn_tap_pressed = false;
 volatile bool last_mode = false;
 volatile bool last_tap = false;
-volatile std::string mode="";
+std::string mode="";
 
 // Run an additional loop separate from the main one.
 // !!!! in teoria va modificato in modo che utilizzi i bpm nella sleep
 void blink() {
 	bool on = false;
-	long period = 0;
+	std::chrono::milliseconds period;
 	auto pulse = std::chrono::milliseconds(50);;
 	int bpm = 0;
 
@@ -38,9 +38,10 @@ void blink() {
 
 	while(true){
 		mode=my_metronome.get_mode();
-
+		std::cout << "dentro while blink." << std::endl;
 		if(mode == "play"){
 			bpm=my_metronome.get_bpm();
+			std::cout << "play." << std::endl;
 			
 			if (bpm==0){
 				digitalWrite(LED_GREEN,LOW);
@@ -84,7 +85,7 @@ int main() {
 
 	// PUT
 	bpm_rest.support(web::http::methods::PUT, [](web::http::http_request msg) {
-		msg.extract_json().then([](web::json::value body) {
+		msg.extract_json().then([&msg](web::json::value body) {
 			if (body.has_field(U("bpm"))){
 				int new_bpm = body[U("bpm")].as_integer();
 				my_metronome.set_bpm(new_bpm); // Modifica lo stato interno del metronomo
