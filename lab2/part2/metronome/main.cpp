@@ -66,6 +66,17 @@ void blink() {
 	}
 }
 
+void reply_cors(web::http::http_request msg, web::http::status_code status, web::json::value body = web::json::value::null()) {
+	web::http::http_response response(status);
+	response.headers().add("Access-Control-Allow-Origin", "*");
+	response.headers().add("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS");
+	response.headers().add("Access-Control-Allow-Headers", "Content-Type");
+	if (!body.is_null()) {
+		response.set_body(body);
+	}
+	msg.reply(response);
+}
+
 int main() {
 	wiringPiSetupGpio();
 
@@ -85,7 +96,7 @@ int main() {
 	bpm_rest.support(web::http::methods::GET, [](web::http::http_request msg) {
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("bpm")] = web::json::value::number(my_metronome.get_bpm()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
-		msg.reply(web::http::status_codes::OK, response);
+		reply_cors(msg, web::http::status_codes::OK, response);
 	});;
 
 	// PUT
@@ -94,10 +105,10 @@ int main() {
 			if (body.has_field(U("bpm"))){
 				int new_bpm = body[U("bpm")].as_integer();
 				my_metronome.set_bpm(new_bpm); // Modifica lo stato interno del metronomo
-				msg.reply(web::http::status_codes::OK);
+				reply_cors(msg, web::http::status_codes::OK);
 			} else {
 				// Se il JSON non contiene il campo "bpm", restituisce errore
-				msg.reply(web::http::status_codes::BadRequest);
+				reply_cors(msg, web::http::status_codes::BadRequest);
 			}
 		}).wait();
 	});;
@@ -109,13 +120,13 @@ int main() {
 	bpm_min.support(web::http::methods::GET, [](web::http::http_request msg) {
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("min")] = web::json::value::number(my_metronome.get_min()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
-		msg.reply(web::http::status_codes::OK, response);
+		reply_cors(msg, web::http::status_codes::OK, response);
 	});;
 
 	// DEL
 	bpm_min.support(web::http::methods::DEL, [](web::http::http_request msg) {
 		my_metronome.reset_min();
-		msg.reply(web::http::status_codes::OK);
+		reply_cors(msg, web::http::status_codes::OK);
 	});;
 
 	// /bpm/max endpoint: {GET, DEL}
@@ -125,13 +136,13 @@ int main() {
 	bpm_max.support(web::http::methods::GET, [](web::http::http_request msg) {
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("max")] = web::json::value::number(my_metronome.get_max()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
-		msg.reply(web::http::status_codes::OK, response);
+		reply_cors(msg, web::http::status_codes::OK, response);
 	});;
 
 	// DEL
 	bpm_max.support(web::http::methods::DEL, [](web::http::http_request msg) {
 		my_metronome.reset_max();
-		msg.reply(web::http::status_codes::OK);
+		reply_cors(msg, web::http::status_codes::OK);
 	});;
 
 	//Starting the endpoints in sequence.

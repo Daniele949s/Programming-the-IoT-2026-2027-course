@@ -1,4 +1,4 @@
-let url = "http://localhost:8080";
+let url = "http://10.42.0.44:8080";
 
 async function fetchAll() {
     try {
