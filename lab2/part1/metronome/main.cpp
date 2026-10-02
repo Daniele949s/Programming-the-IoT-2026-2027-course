@@ -38,13 +38,18 @@ void blink() {
 
 	while(true){
 		mode=my_metronome.get_mode();
-		std::cout << "dentro while blink." << std::endl;
+		// std::cout << "THREAD: dentro while blink." << std::endl;
 		if(mode == "play"){
 			bpm=my_metronome.get_bpm();
-			std::cout << "play." << std::endl;
+			std::cout << "THREAD: play." << std::endl;
+			std::cout << "THREAD: bpm."<< bpm << std::endl;
+			
 			
 			if (bpm==0){
 				digitalWrite(LED_GREEN,LOW);
+				std::cout << "THREAD: bpm=0."<< bpm << std::endl;
+				std::this_thread::sleep_for(50ms);
+				continue;
 			}
 			else{
 				// Calculated the blinking period: 60000 ms devided by the BPM
@@ -152,8 +157,11 @@ int main() {
 		// Monitor MODE button
 		btn_mode_pressed = (digitalRead(BTN_MODE) == HIGH);
 		if(btn_mode_pressed && last_mode==false){
-			std::cout << "registered rising edge MODE." << std::endl;
+			std::cout << "registered rising edge MODE.--> switch" << std::endl;
 			my_metronome.switch_mode();
+			mode=my_metronome.get_mode();
+			std::cout << "MODE= " << mode << std::endl;
+
 		}
 		last_mode=btn_mode_pressed;
 
@@ -164,6 +172,8 @@ int main() {
 			my_metronome.tap();
 
 			if(my_metronome.get_mode() == "learn"){
+				std::cout << "START MONITORING: reset." << std::endl;
+
 				digitalWrite(LED_RED, HIGH);
 				std::this_thread::sleep_for(10ms);
 				digitalWrite(LED_RED, LOW);
