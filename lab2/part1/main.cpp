@@ -41,12 +41,12 @@ void blink() {
 		// std::cout << "THREAD: dentro while blink." << std::endl;
 		if(mode == "play"){
 			bpm=my_metronome.get_bpm();
-			std::cout << "THREAD: bpm."<< bpm << std::endl;
+			// std::cout << "THREAD: bpm."<< bpm << std::endl;
 			
 			
 			if (bpm==0){
 				digitalWrite(LED_GREEN,LOW);
-				std::cout << "THREAD: bpm=0."<< bpm << std::endl;
+				// std::cout << "THREAD: bpm=0."<< bpm << std::endl;
 				std::this_thread::sleep_for(50ms);
 				continue;
 			}
@@ -180,6 +180,8 @@ int main() {
 			}
 			else {
 				std::cout << "\n------------------START PLAYING-------------." << std::endl;
+				bpm=my_metronome.get_bpm();
+				std::cout << "MAIN: bpm = "<< bpm << std::endl;
 			}
 		}
 		last_mode=btn_mode_pressed;

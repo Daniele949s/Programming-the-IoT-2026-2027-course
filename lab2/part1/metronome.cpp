@@ -43,6 +43,8 @@ void metronome::start_timing() { //LEARNING mode
     for (int i = 0; i < beat_samples; ++i) {
         m_beats[i] = 0;
     }
+
+    std::cout << "THREAD: bpm."<< m_current_bpm << std::endl;
 }
 
 void metronome::stop_timing() {
