@@ -94,7 +94,7 @@ int main() {
 
 	// GET
 	bpm_rest.support(web::http::methods::GET, [](web::http::http_request msg) {
-		std::cout << "REST: GET BPM ." << std::endl;	
+		// std::cout << "REST: GET BPM ." << std::endl;	
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("bpm")] = web::json::value::number(my_metronome.get_bpm()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
 		reply_cors(msg, web::http::status_codes::OK, response);
@@ -120,7 +120,7 @@ int main() {
 	
 	// GET
 	bpm_min.support(web::http::methods::GET, [](web::http::http_request msg) {
-		std::cout << "REST: GET MIN." << std::endl;	
+		// std::cout << "REST: GET MIN." << std::endl;	
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("min")] = web::json::value::number(my_metronome.get_min()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
 		reply_cors(msg, web::http::status_codes::OK, response);
@@ -138,7 +138,7 @@ int main() {
 
 	// GET
 	bpm_max.support(web::http::methods::GET, [](web::http::http_request msg) {
-		std::cout << "REST: GET MAX ." << std::endl;	
+		// std::cout << "REST: GET MAX ." << std::endl;	
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("max")] = web::json::value::number(my_metronome.get_max()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
 		reply_cors(msg, web::http::status_codes::OK, response);
@@ -180,7 +180,7 @@ int main() {
 			}
 			else {
 				std::cout << "\n------------------START PLAYING-------------." << std::endl;
-				bpm=my_metronome.get_bpm();
+				auto bpm=my_metronome.get_bpm();
 				std::cout << "MAIN: bpm = "<< bpm << std::endl;
 			}
 		}
