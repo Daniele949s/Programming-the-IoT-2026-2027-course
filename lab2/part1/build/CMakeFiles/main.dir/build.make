@@ -53,10 +53,10 @@ RM = /usr/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome
+CMAKE_SOURCE_DIR = /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build
+CMAKE_BINARY_DIR = /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build
 
 # Include any dependencies generated for this target.
 include CMakeFiles/main.dir/depend.make
@@ -73,32 +73,32 @@ CMakeFiles/main.dir/codegen:
 .PHONY : CMakeFiles/main.dir/codegen
 
 CMakeFiles/main.dir/main.cpp.o: CMakeFiles/main.dir/flags.make
-CMakeFiles/main.dir/main.cpp.o: /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/main.cpp
+CMakeFiles/main.dir/main.cpp.o: /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/main.cpp
 CMakeFiles/main.dir/main.cpp.o: CMakeFiles/main.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/main.dir/main.cpp.o"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/main.dir/main.cpp.o -MF CMakeFiles/main.dir/main.cpp.o.d -o CMakeFiles/main.dir/main.cpp.o -c /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/main.cpp
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building CXX object CMakeFiles/main.dir/main.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/main.dir/main.cpp.o -MF CMakeFiles/main.dir/main.cpp.o.d -o CMakeFiles/main.dir/main.cpp.o -c /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/main.cpp
 
 CMakeFiles/main.dir/main.cpp.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/main.dir/main.cpp.i"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/main.cpp > CMakeFiles/main.dir/main.cpp.i
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/main.cpp > CMakeFiles/main.dir/main.cpp.i
 
 CMakeFiles/main.dir/main.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/main.dir/main.cpp.s"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/main.cpp -o CMakeFiles/main.dir/main.cpp.s
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/main.cpp -o CMakeFiles/main.dir/main.cpp.s
 
 CMakeFiles/main.dir/metronome.cpp.o: CMakeFiles/main.dir/flags.make
-CMakeFiles/main.dir/metronome.cpp.o: /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/metronome.cpp
+CMakeFiles/main.dir/metronome.cpp.o: /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome.cpp
 CMakeFiles/main.dir/metronome.cpp.o: CMakeFiles/main.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building CXX object CMakeFiles/main.dir/metronome.cpp.o"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/main.dir/metronome.cpp.o -MF CMakeFiles/main.dir/metronome.cpp.o.d -o CMakeFiles/main.dir/metronome.cpp.o -c /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/metronome.cpp
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building CXX object CMakeFiles/main.dir/metronome.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/main.dir/metronome.cpp.o -MF CMakeFiles/main.dir/metronome.cpp.o.d -o CMakeFiles/main.dir/metronome.cpp.o -c /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome.cpp
 
 CMakeFiles/main.dir/metronome.cpp.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/main.dir/metronome.cpp.i"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/metronome.cpp > CMakeFiles/main.dir/metronome.cpp.i
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome.cpp > CMakeFiles/main.dir/metronome.cpp.i
 
 CMakeFiles/main.dir/metronome.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/main.dir/metronome.cpp.s"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/metronome.cpp -o CMakeFiles/main.dir/metronome.cpp.s
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome.cpp -o CMakeFiles/main.dir/metronome.cpp.s
 
 # Object files for target main
 main_OBJECTS = \
@@ -116,7 +116,7 @@ main: /usr/lib/aarch64-linux-gnu/libcpprest.so.2.10
 main: /usr/lib/aarch64-linux-gnu/libssl.so
 main: /usr/lib/aarch64-linux-gnu/libcrypto.so
 main: CMakeFiles/main.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX executable main"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX executable main"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/main.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
@@ -128,6 +128,6 @@ CMakeFiles/main.dir/clean:
 .PHONY : CMakeFiles/main.dir/clean
 
 CMakeFiles/main.dir/depend:
-	cd /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/build/CMakeFiles/main.dir/DependInfo.cmake "--color=$(COLOR)"
+	cd /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1 /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1 /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/build/CMakeFiles/main.dir/DependInfo.cmake "--color=$(COLOR)"
 .PHONY : CMakeFiles/main.dir/depend
 

@@ -8,8 +8,8 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/main.cpp" "CMakeFiles/main.dir/main.cpp.o" "gcc" "CMakeFiles/main.dir/main.cpp.o.d"
-  "/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/metronome.cpp" "CMakeFiles/main.dir/metronome.cpp.o" "gcc" "CMakeFiles/main.dir/metronome.cpp.o.d"
+  "/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/main.cpp" "CMakeFiles/main.dir/main.cpp.o" "gcc" "CMakeFiles/main.dir/main.cpp.o.d"
+  "/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome.cpp" "CMakeFiles/main.dir/metronome.cpp.o" "gcc" "CMakeFiles/main.dir/metronome.cpp.o.d"
   "" "main" "gcc" "CMakeFiles/main.dir/link.d"
   )
 

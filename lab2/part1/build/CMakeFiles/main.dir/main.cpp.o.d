@@ -1,5 +1,5 @@
 CMakeFiles/main.dir/main.cpp.o: \
- /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/main.cpp \
+ /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/main.cpp \
  /usr/include/stdc-predef.h /usr/include/c++/14/chrono \
  /usr/include/c++/14/bits/requires_hosted.h \
  /usr/include/aarch64-linux-gnu/c++/14/bits/c++config.h \
@@ -286,8 +286,8 @@ CMakeFiles/main.dir/main.cpp.o: \
  /usr/include/cpprest/details/http_constants.dat \
  /usr/local/include/wiringPi.h \
  /usr/lib/gcc/aarch64-linux-gnu/14/include/stdbool.h \
- /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/metronome.hpp \
- /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome/rest.hpp \
+ /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/metronome.hpp \
+ /home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab2/part1/rest.hpp \
  /usr/include/cpprest/http_listener.h /usr/include/boost/asio/ssl.hpp \
  /usr/include/boost/asio/ssl/context.hpp \
  /usr/include/boost/asio/detail/config.hpp /usr/include/boost/config.hpp \

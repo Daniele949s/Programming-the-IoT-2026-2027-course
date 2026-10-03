@@ -1,4 +1,6 @@
 #include "metronome.hpp"
+#include <iostream>
+#include <ostream>
 #include <chrono>
 #include <string>
 using std::cout;
@@ -77,7 +79,7 @@ void metronome::tap() {
     // Is impossible to calculate a delta yet
     if (m_last_tap_ms == 0) {
         m_last_tap_ms = current_ms;
-        std::cout << "METRONOME: tap number: "<< m_beat_count << "/" <<beat_samples+1 << std::endl;
+        std::cout << "METRONOME: tap number: "<< m_beat_count << "/" <<beat_samples << std::endl;
         return; 
     }
 
@@ -99,7 +101,7 @@ void metronome::tap() {
     if (m_beat_count < beat_samples) {
         m_beat_count++;
     }
-    std::cout << "METRONOME: tap number: "<< m_beat_count << "/" <<beat_samples+1 << std::endl;
+    std::cout << "METRONOME: tap number: "<< m_beat_count << "/" <<beat_samples << std::endl;
 
 }
 
