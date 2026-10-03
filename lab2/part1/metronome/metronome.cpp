@@ -69,7 +69,7 @@ void metronome::stop_timing() {
 
 void metronome::tap() {
     if (!m_timing) return; // Ignore it if we are not in learning mode
-    std::cout << "registered rising edge TAP." << std::endl;
+    std::cout << "METRONOME: registered rising edge TAP." << std::endl;
 
     int current_ms = get_current_ms();
 
@@ -77,6 +77,7 @@ void metronome::tap() {
     // Is impossible to calculate a delta yet
     if (m_last_tap_ms == 0) {
         m_last_tap_ms = current_ms;
+        std::cout << "METRONOME: tap number: "<< m_beat_count << "/" <<beat_samples+1 << std::endl;
         return; 
     }
 
@@ -98,6 +99,8 @@ void metronome::tap() {
     if (m_beat_count < beat_samples) {
         m_beat_count++;
     }
+    std::cout << "METRONOME: tap number: "<< m_beat_count << "/" <<beat_samples+1 << std::endl;
+
 }
 
 void metronome::set_bpm(int new_bpm) {

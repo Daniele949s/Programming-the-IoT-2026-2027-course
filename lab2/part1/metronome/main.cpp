@@ -41,7 +41,6 @@ void blink() {
 		// std::cout << "THREAD: dentro while blink." << std::endl;
 		if(mode == "play"){
 			bpm=my_metronome.get_bpm();
-			std::cout << "THREAD: play." << std::endl;
 			std::cout << "THREAD: bpm."<< bpm << std::endl;
 			
 			
@@ -66,6 +65,17 @@ void blink() {
 	}
 }
 
+void reply_cors(web::http::http_request msg, web::http::status_code status, web::json::value body = web::json::value::null()) {
+	web::http::http_response response(status);
+	response.headers().add("Access-Control-Allow-Origin", "*");
+	response.headers().add("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS");
+	response.headers().add("Access-Control-Allow-Headers", "Content-Type");
+	if (!body.is_null()) {
+		response.set_body(body);
+	}
+	msg.reply(response);
+}
+
 int main() {
 	wiringPiSetupGpio();
 
@@ -76,16 +86,18 @@ int main() {
     pinMode(BTN_bpm, INPUT);
     pinMode(BTN_MODE, INPUT);
 	
-	
+	std::cout << "MAIN: setup pinMode completed." << std::endl;	
+
 
 	// /bpm/ endpoint: {GET, PUT}
 	auto bpm_rest = rest::make_endpoint("/bpm/");
 
 	// GET
 	bpm_rest.support(web::http::methods::GET, [](web::http::http_request msg) {
+		std::cout << "REST: GET BPM ." << std::endl;	
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("bpm")] = web::json::value::number(my_metronome.get_bpm()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
-		msg.reply(web::http::status_codes::OK, response);
+		reply_cors(msg, web::http::status_codes::OK, response);
 	});;
 
 	// PUT
@@ -93,11 +105,12 @@ int main() {
 		msg.extract_json().then([&msg](web::json::value body) {
 			if (body.has_field(U("bpm"))){
 				int new_bpm = body[U("bpm")].as_integer();
+				std::cout << "REST: PUT BPM: "<< new_bpm << " ." << std::endl;	
 				my_metronome.set_bpm(new_bpm); // Modifica lo stato interno del metronomo
-				msg.reply(web::http::status_codes::OK);
+				reply_cors(msg, web::http::status_codes::OK);
 			} else {
 				// Se il JSON non contiene il campo "bpm", restituisce errore
-				msg.reply(web::http::status_codes::BadRequest);
+				reply_cors(msg, web::http::status_codes::BadRequest);
 			}
 		}).wait();
 	});;
@@ -107,15 +120,17 @@ int main() {
 	
 	// GET
 	bpm_min.support(web::http::methods::GET, [](web::http::http_request msg) {
+		std::cout << "REST: GET MIN." << std::endl;	
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("min")] = web::json::value::number(my_metronome.get_min()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
-		msg.reply(web::http::status_codes::OK, response);
+		reply_cors(msg, web::http::status_codes::OK, response);
 	});;
 
 	// DEL
 	bpm_min.support(web::http::methods::DEL, [](web::http::http_request msg) {
+		std::cout << "REST: DELETE MIN ." << std::endl;	
 		my_metronome.reset_min();
-		msg.reply(web::http::status_codes::OK);
+		reply_cors(msg, web::http::status_codes::OK);
 	});;
 
 	// /bpm/max endpoint: {GET, DEL}
@@ -123,32 +138,30 @@ int main() {
 
 	// GET
 	bpm_max.support(web::http::methods::GET, [](web::http::http_request msg) {
+		std::cout << "REST: GET MAX ." << std::endl;	
 		web::json::value response = web::json::value::object(); //initialize JSON object for response
 		response[U("max")] = web::json::value::number(my_metronome.get_max()); // put in the JSON response the value of bpm, U() is used for Unicode encoding
-		msg.reply(web::http::status_codes::OK, response);
+		reply_cors(msg, web::http::status_codes::OK, response);
 	});;
 
 	// DEL
 	bpm_max.support(web::http::methods::DEL, [](web::http::http_request msg) {
+		std::cout << "REST: DELETE MAX ." << std::endl;	
 		my_metronome.reset_max();
-		msg.reply(web::http::status_codes::OK);
+		reply_cors(msg, web::http::status_codes::OK);
 	});;
 
 	//Starting the endpoints in sequence.
 	bpm_rest.open().wait();
 	bpm_min.open().wait();
 	bpm_max.open().wait();
+	std::cout << "MAIN: endpoints setup completed." << std::endl;	
 
-	std::cout << "REST service started on port: 8080." << std::endl;	
+	std::cout << "MAIN: REST service started on port: 8080." << std::endl;	
 	
-
-	// Use a separate thread for the blinking.
-	// /his way we do not have to worry about any delays
-	// caused by polling the button state / etc.
 	std::thread blink_thread(blink);
 	blink_thread.detach();
 
-	// mode=["play","learn"];
 	last_mode=false;
 
 	// ** This loop manages reading button state. **
@@ -157,28 +170,31 @@ int main() {
 		// Monitor MODE button
 		btn_mode_pressed = (digitalRead(BTN_MODE) == HIGH);
 		if(btn_mode_pressed && last_mode==false){
-			std::cout << "registered rising edge MODE.--> switch" << std::endl;
+			std::cout << "MAIN: registered rising edge MODE;\n switch mode\n" << std::endl;
 			my_metronome.switch_mode();
 			mode=my_metronome.get_mode();
-			std::cout << "MODE= " << mode << std::endl;
+			std::cout << "MAIN: MODE = " << mode << std::endl;
 
+			if(my_metronome.get_mode() == "learn"){
+				std::cout << "\n------------------START LEARNING-------------." << std::endl;
+			}
+			else {
+				std::cout << "\n------------------START PLAYING-------------." << std::endl;
+			}
 		}
 		last_mode=btn_mode_pressed;
 
-		// Monitor bpm TAP button
-		btn_tap_pressed = (digitalRead(BTN_bpm) == HIGH);
-		if(btn_tap_pressed && last_tap==false){
-			std::cout << "registered rising edge TAP." << std::endl;
-			my_metronome.tap();
-
-			if(my_metronome.get_mode() == "learn"){
-				std::cout << "START LEARNING." << std::endl;
+		// Monitor bpm TAP button only in LEARNING MODE		
+		if(my_metronome.get_mode() == "learn"){
+			btn_tap_pressed = (digitalRead(BTN_bpm) == HIGH);
+			if(btn_tap_pressed && last_tap==false){
+				my_metronome.tap();
 				digitalWrite(LED_RED, HIGH);
 				std::this_thread::sleep_for(20ms);
 				digitalWrite(LED_RED, LOW);
 			}
+			last_tap=btn_tap_pressed;
 		}	
-		last_tap=btn_tap_pressed;
 		std::this_thread::sleep_for(30ms);
 	}
 
