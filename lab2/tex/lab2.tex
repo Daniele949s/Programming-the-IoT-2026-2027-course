@@ -1,0 +1,78 @@
+\documentclass[11pt, a4paper]{article}
+\nocite{*} % Dice a LaTeX di considerare tutte le fonti anche se non citate esplicitamente
+\bibliographystyle{plain} % Imposta uno stile base per evitare l'errore "no \bibstyle command"
+
+% --- PACCHETTI DI BASE ---
+\usepackage[utf8]{inputenc}       
+\usepackage[italian]{babel}       
+\usepackage[margin=2cm]{geometry}  
+\usepackage{graphicx}             
+\usepackage{hyperref}             
+\usepackage{booktabs}   
+\usepackage{xcolor} % Permette di usare i colori nel documento
+\usepackage{tabularx} 
+\usepackage{amsmath}            
+\usepackage{makecell}             % <--- AGGIUNTO: Risolve l'errore "Undefined control sequence"
+\newcolumntype{Y}{>{\centering\arraybackslash}X} 
+\setlength{\parskip}{0mm} 
+% --- CONFIGURAZIONI ---
+\setlength{\parindent}{0em}       
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+
+\begin{document}
+
+% --- TITOLO PRINCIPALE ---
+{\LARGE \textbf{\textcolor{blue}{Lab2 - The Metronome Thing }}}\\[1.5em]
+
+% --- BLOCCO INFORMAZIONI GRUPPO E MEMBRI ---
+% Nota: l'opzione [demo] o il comando \includegraphics abilitano una modalità sicura se i file mancano
+\begin{tabularx}{\textwidth}{@{} Y Y Y @{}}
+    \multicolumn{3}{@{}l}{\textbf{Group name:} FDFgroup} \\  
+    \multicolumn{3}{@{}l}{\textbf{Members:}} \\ 
+    \makecell*[c]{\includegraphics[width=4.7cm, height=6.5cm]{duke.jpeg} \\ \vspace{0.2em} \small Filippo Del Duca} & 
+    \makecell*[c]{\includegraphics[width=4.7cm, height=6.5cm]{pippo.jpeg} \\ \vspace{0.2em} \small Filippo Gallinella} &
+    \makecell*[c]{\includegraphics[width=4.7cm, height=6.5cm]{daniele.jpeg} \\ \vspace{0.2em} \small Daniele Maccagnan} \\
+\end{tabularx}
+
+% \vspace{0.5cm}
+
+% --- LINK DIMOSTRAZIONE ---
+\subsection*{\underline{\href{https://youtu.be/LEiTw_f2gZc}{Video Demonstration Here}}}
+
+% --- DESCRIZIONE DEL PROGETTO ---
+\section*{Project Description}
+For this assignment, our group developed The Metronome Thing, a metronome implemented on a Raspberry Pi capable of dynamically registering and playing tempos through an hardware or a web interface. The project is divided into two main parts:
+
+\subsection*{Part I: Embedded Application and RESTful Services}
+The physical system was implemented in C++.
+
+\begin{itemize}
+    \item \textbf{Circuit Setup:} We connected a green LED to GPIO24 and a red LED to GPIO25, using appropriate current-limiting resistors. The setup includes two buttons: one to toggle the operation mode (GPIO21) between play and learn, and another to provide the tempo (GPIO26).
+    \item \textbf{Logic:} In learn mode, tapping the tempo button flashes the red LED and records up to four time intervals. Upon switching back to play mode, the metronome calculates the average interval ($\text{BPM} = 60000 / \text{average\_ms}$) and spawns a thread to make the green LED pulse at the computed BPM.
+    \item \textbf{RESTful API:} An HTTP server runs on port 8080, exposing the \texttt{/bpm} endpoint. Using standard HTTP methods, it is possible to retrieve or modify the current BPM value.
+\end{itemize}
+
+\subsection*{Part II: HTML Dashboard}
+As requested we built a web interface (HTML, CSS, JS):
+\begin{itemize}
+    \item Displays: current BPM, min BPM, and max BPM via asynchronous fetch queries.
+    \item Allows direct BPM changing through an input form that triggers an HTTP PUT request.
+    \item Provides reset buttons executing HTTP DELETE calls to clear the recorded min/max thresholds.
+\end{itemize}
+
+% --- DISTRIBUZIONE DEL LAVORO ---
+\section*{Distribution of Effort}
+The development of this project was executed through a fully collaborative approach:
+\begin{itemize}
+    \item \textbf{Filippo D. \& Filippo G.} : Designed the breadboard circuit.
+    \item \textbf{Daniele M.} : Developed the web Dashboard.
+    \item \textbf{All members} : We all worked together to develop the metronome logic and test it actually works.
+\end{itemize}
+\subsection*{Relative \% of Effort}
+\begin{itemize}
+    \item Filippo Del Duca : 33.3\%
+    \item Deniele Maccagnan : 33.3\%
+    \item Filippo Gallinella : 33.3\%
+\end{itemize}
+
+\end{document}
