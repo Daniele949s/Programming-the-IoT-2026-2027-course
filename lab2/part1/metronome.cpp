@@ -54,19 +54,15 @@ void metronome::stop_timing() {
     if (m_beat_count >= beat_samples) {
         int total_ms = 0;
         
-        // Somma tutti i delta registrati nell'array
         for (int i = 0; i < beat_samples; ++i) {
             total_ms += m_beats[i];
         }
         
-        // Calcola la media degli intervalli
         int average_ms = total_ms / beat_samples;
         
-        // Evita divisioni per zero
         if (average_ms > 0) {
-            // Formula: BPM = 60000 ms / intervallo_medio_ms
             int new_bpm = 60000 / average_ms;
-            set_bpm(new_bpm); // Usiamo il metodo set_bpm per aggiornare anche min/max
+            set_bpm(new_bpm);
         }
     }
 }
