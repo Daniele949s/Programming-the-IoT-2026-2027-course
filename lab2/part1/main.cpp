@@ -27,7 +27,6 @@ volatile bool last_tap = false;
 std::string mode="";
 
 // Run an additional loop separate from the main one.
-// !!!! in teoria va modificato in modo che utilizzi i bpm nella sleep
 void blink() {
 	bool on = false;
 	std::chrono::milliseconds period;
