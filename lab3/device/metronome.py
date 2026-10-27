@@ -5,8 +5,6 @@ class Metronome:
     BEAT_SAMPLES = 4
 
     def __init__(self):
-        # Usiamo RLock (Reentrant Lock) così un metodo che detiene il lock
-        # può chiamare tranquillamente un altro metodo della stessa classe senza deadlock
         self._lock = threading.RLock()
         self._timing = False  # False = "play", True = "learn"
         self._beats = [0] * self.BEAT_SAMPLES
@@ -17,17 +15,16 @@ class Metronome:
         self._last_tap_ms = 0
 
     def get_mode(self) -> str:
-        """Restituisce 'learn' o 'play'."""
+        """Return 'learn' or 'play' depending on the current mode"""
         with self._lock:
             return "learn" if self._timing else "play"
 
     def is_timing(self) -> bool:
-        """Restituisce True se il metronomo è in modalità di apprendimento (learn)."""
+        """Return True if actual mode is LEARNING, False if it is PLAYING"""
         with self._lock:
             return self._timing
 
     def switch_mode(self):
-        """Alterna tra modalità play e learn."""
         with self._lock:
             if self._timing:
                 self.stop_timing()
@@ -35,7 +32,7 @@ class Metronome:
                 self.start_timing()
 
     def start_timing(self):
-        """Avvia la modalità di apprendimento (LEARN)."""
+        """Start the LEARNING mode"""
         with self._lock:
             self._timing = True
             self._beat_count = 0
@@ -44,7 +41,7 @@ class Metronome:
             print(f"THREAD: started learn mode, current bpm is {self._current_bpm}")
 
     def stop_timing(self):
-        """Termina la modalità learn (torna in PLAY) e calcola il nuovo BPM."""
+        """Start the PLAYING mode"""
         with self._lock:
             self._timing = False
             # Almeno 4 tap sono necessari (definiscono almeno 3 intervalli temporali)
@@ -57,7 +54,7 @@ class Metronome:
                     self.set_bpm(new_bpm)
 
     def tap(self):
-        """Registra la pressione del pulsante tap durante la modalità learn."""
+        """Register a tap event"""
         with self._lock:
             if not self._timing:
                 return
@@ -65,17 +62,16 @@ class Metronome:
             print("METRONOME: registered rising edge TAP.")
             now_ms = int(time.time() * 1000)
 
-            # Primo tap: memorizza solo il timestamp di inizio
+            # if it's the first tap in the sequence
             if self._last_tap_ms == 0:
                 self._last_tap_ms = now_ms
                 print(f"METRONOME: tap number: 0/{self.BEAT_SAMPLES}")
                 return
 
-            # Tap successivi: calcola l'intervallo rispetto al tap precedente
             delta_ms = now_ms - self._last_tap_ms
             self._last_tap_ms = now_ms
 
-            # Shift a destra dei campioni per la media mobile
+            # right shift of beats sample
             for i in range(self.BEAT_SAMPLES - 1, 0, -1):
                 self._beats[i] = self._beats[i - 1]
             self._beats[0] = delta_ms
@@ -86,7 +82,7 @@ class Metronome:
             print(f"METRONOME: tap number: {self._beat_count}/{self.BEAT_SAMPLES}")
 
     def set_bpm(self, bpm: int):
-        """Imposta il BPM corrente e aggiorna min e max."""
+        """Set current BPM"""
         with self._lock:
             self._current_bpm = bpm
             if bpm > 0:
@@ -96,26 +92,21 @@ class Metronome:
                     self._min_bpm = bpm
 
     def get_bpm(self) -> int:
-        """Restituisce il BPM corrente."""
         with self._lock:
             return self._current_bpm
 
     def get_min(self) -> int:
-        """Restituisce il valore minimo registrato (o 0 se nessuno/resettato)."""
         with self._lock:
             return self._min_bpm
 
     def get_max(self) -> int:
-        """Restituisce il valore massimo registrato (o 0 se nessuno/resettato)."""
         with self._lock:
             return self._max_bpm
 
     def reset_min(self):
-        """Azzera il BPM minimo a 0."""
         with self._lock:
             self._min_bpm = 0
 
     def reset_max(self):
-        """Azzera il BPM massimo a 0."""
         with self._lock:
             self._max_bpm = 0

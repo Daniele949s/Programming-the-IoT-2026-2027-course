@@ -33,10 +33,11 @@ def on_mode_pressed():
     my_metronome.switch_mode()
     mode = my_metronome.get_mode()
     print(f"MAIN: MODE = {mode}")
+
     if mode == "learn":
-        print("\n------------------START LEARNING-------------\n")
+        print("\n------------------START LEARNING------------------\n")
     else:
-        print("\n------------------START PLAYING-------------\n")
+        print("\n------------------START PLAYING------------------\n")
         print(f"MAIN: bpm = {my_metronome.get_bpm()}\n")
 
 # Handling tap button
@@ -88,7 +89,6 @@ def main():
     blink_thread = threading.Thread(target=blink_loop, daemon=True)
     blink_thread.start()
 
-    # Starting the REST server
     try:
         print("MAIN: Metronome ready")
     except KeyboardInterrupt:
