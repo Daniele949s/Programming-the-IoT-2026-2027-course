@@ -38,7 +38,6 @@ mqtt_client.connect('localhost',1883)
 mqtt_client.on_message = on_message
 mqtt_client.subscribe(TOPIC_CMD + "#")
 
-mqtt_client.loop_start()
 
 my_metronome = Metronome()
 stop_event = threading.Event()
@@ -51,7 +50,7 @@ def on_mode_pressed():
 
     #publish the new mode
     mode_json = json.dumps({"mode": mode})
-    mqtt_client.publish(TOPIC_CMD + "mode", mode_json, qos=1, retain=True)
+    mqtt_client.publish(TOPIC_STATE + "mode", mode_json, qos=1, retain=True)
 
     print(f"MAIN: MODE = {mode}")
 
@@ -63,12 +62,12 @@ def on_mode_pressed():
 
         #publish bpm, min, max (updated values)
         bpm_json = json.dumps({"bpm": my_metronome.get_bpm()})
-        min_json = json.dumps({"bpm": my_metronome.get_min()})
-        max_json = json.dumps({"bpm": my_metronome.get_max()})
+        min_json = json.dumps({"min": my_metronome.get_min()})
+        max_json = json.dumps({"max": my_metronome.get_max()})
 
-        mqtt_client.publish(TOPIC_CMD + "bpm", bpm_json, qos=1, retain=True)
-        mqtt_client.publish(TOPIC_CMD + "min", min_json, qos=1, retain=True)
-        mqtt_client.publish(TOPIC_CMD + "max", max_json, qos=1, retain=True)
+        mqtt_client.publish(TOPIC_STATE + "bpm", bpm_json, qos=1, retain=True)
+        mqtt_client.publish(TOPIC_STATE + "min", min_json, qos=1, retain=True)
+        mqtt_client.publish(TOPIC_STATE + "max", max_json, qos=1, retain=True)
 
 
 
@@ -122,6 +121,9 @@ def main():
 
     try:
         print("MAIN: Metronome ready. Press Ctrl+C to terminate.")
+        mqtt_client.loop_start()
+        while not stop_event.is_set():
+            time.sleep(1)
     except KeyboardInterrupt:
         print("\nMAIN: Shutting down")
     finally:
