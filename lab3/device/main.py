@@ -2,7 +2,6 @@
 import time
 import json
 import threading
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from gpiozero import Button, LED
 
 from metronome import Metronome
@@ -12,11 +11,6 @@ BTN_BPM = 26
 BTN_MODE = 21
 LED_GREEN = 24
 LED_RED = 25
-
-# Server configuration
-HOST = "0.0.0.0"
-PORT = 8080
-
 
 my_metronome = Metronome()
 stop_event = threading.Event()
@@ -80,7 +74,6 @@ def blink_loop():
             time.sleep(0.050)
 
 
-
 # Main
 def main():
     print("MAIN: Starting Metronome")
@@ -90,7 +83,9 @@ def main():
     blink_thread.start()
 
     try:
-        print("MAIN: Metronome ready")
+        print("MAIN: Metronome ready. Press Ctrl+C to terminate.")
+        while not stop_event.is_set():
+            time.sleep(1)
     except KeyboardInterrupt:
         print("\nMAIN: Shutting down")
     finally:
