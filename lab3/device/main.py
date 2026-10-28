@@ -2,7 +2,9 @@
 import time
 import json
 import threading
+import paho.mqtt.client as mqtt
 from gpiozero import Button, LED
+import json
 
 from metronome import Metronome
 
@@ -12,20 +14,43 @@ BTN_MODE = 21
 LED_GREEN = 24
 LED_RED = 25
 
-my_metronome = Metronome()
-stop_event = threading.Event()
+# Topic definition
+TOPIC_BASE = "metronome/fdfgroup/"
+TOPIC_CMD = TOPIC_BASE + "cmd/"
+TOPIC_STATE = TOPIC_BASE + "state/"
+TOPIC_EVENT = TOPIC_BASE + "event/"
+TOPIC_STATUS = TOPIC_BASE + "status"
+
+PORT = 1883
+
+def on_message(client, usedata, message):
+    print("distinguire se è un set_bpm o un set_mode")
+
 
 btn_mode = Button(BTN_MODE, pull_up=False, bounce_time=0.05)
 btn_tap = Button(BTN_BPM, pull_up=False, bounce_time=0.05)
 led_green = LED(LED_GREEN)
 led_red = LED(LED_RED)
 
+mqtt_client = mqtt.Client()
+mqtt_client.connect('localhost',1883)
+
+mqtt_client.on_message = on_message
+mqtt_client.subscribe(TOPIC_CMD + "#")
+
+my_metronome = Metronome(mqtt_client)
+stop_event = threading.Event()
 
 # Handling changing mode
 def on_mode_pressed():
     print("MAIN: registered rising edge MODE\n switch mode")
     my_metronome.switch_mode()
     mode = my_metronome.get_mode()
+
+    #publish the new mode
+    mode_json = json.dumps({"mode": mode})
+    mqtt_client.publish(TOPIC_CMD + "mode", mode_json, qos=1, retain=True)
+
     print(f"MAIN: MODE = {mode}")
 
     if mode == "learn":
@@ -33,6 +58,17 @@ def on_mode_pressed():
     else:
         print("\n------------------START PLAYING------------------\n")
         print(f"MAIN: bpm = {my_metronome.get_bpm()}\n")
+
+        #publish bpm, min, max (updated values)
+        bpm_json = json.dumps({"bpm": my_metronome.get_bpm()})
+        min_json = json.dumps({"bpm": my_metronome.get_min()})
+        max_json = json.dumps({"bpm": my_metronome.get_max()})
+
+        mqtt_client.publish(TOPIC_CMD + "bpm", bpm_json, qos=1, retain=True)
+        mqtt_client.publish(TOPIC_CMD + "min", min_json, qos=1, retain=True)
+        mqtt_client.publish(TOPIC_CMD + "max", max_json, qos=1, retain=True)
+
+
 
 # Handling tap button
 def pulse_red():
@@ -84,11 +120,11 @@ def main():
 
     try:
         print("MAIN: Metronome ready. Press Ctrl+C to terminate.")
-        while not stop_event.is_set():
-            time.sleep(1)
+        mqtt_client.loop_start()
     except KeyboardInterrupt:
         print("\nMAIN: Shutting down")
     finally:
+        mqtt_client.disconnect()
         stop_event.set()
         led_green.off()
         led_red.off()
