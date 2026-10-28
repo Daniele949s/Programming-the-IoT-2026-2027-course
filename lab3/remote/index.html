@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metronome Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="dashboard-container">
+        <!-- Titolo e stato device -->
+        <div class="header">
+            <h1>Metronome</h1>
+            <span id="device-status" class="status-badge offline">Offline</span>
+        </div>
+
+        <!-- BPM attuale e Modalità -->
+        <div class="metronome-visual">
+            <div id="current-bpm" class="bpm-number">--</div>
+            <div class="bpm-label">Current BPM</div>
+            <div id="current-mode" class="mode-label">PLAY</div>
+        </div>
+
+        <!-- Min e Max -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-header">
+                    <span class="stat-title">Min BPM</span>
+                    <button class="btn-danger-sm" onclick="resetMetric('min')">Reset</button>
+                </div>
+                <div id="min-bpm" class="stat-value">--</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-header">
+                    <span class="stat-title">Max BPM</span>
+                    <button class="btn-danger-sm" onclick="resetMetric('max')">Reset</button>
+                </div>
+                <div id="max-bpm" class="stat-value">--</div>
+            </div>
+        </div>
+
+        <!-- Controlli -->
+        <div class="control-section">
+            <div class="input-group">
+                <input type="number" id="input-bpm" placeholder="BPM" min="1" max="300">
+                <button class="btn btn-primary" onclick="setBpm()">Set BPM</button>
+            </div>
+
+            <button id="btn-mode" class="btn btn-secondary" onclick="switchMode()">Switch Mode</button>
+        </div>
+    </div>
+
+    <!-- Libreria MQTT in locale -->
+    <script src="mqtt.min.js"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>
