@@ -38,7 +38,9 @@ mqtt_client.connect('localhost',1883)
 mqtt_client.on_message = on_message
 mqtt_client.subscribe(TOPIC_CMD + "#")
 
-my_metronome = Metronome(mqtt_client)
+mqtt_client.loop_start()
+
+my_metronome = Metronome()
 stop_event = threading.Event()
 
 # Handling changing mode
@@ -120,7 +122,6 @@ def main():
 
     try:
         print("MAIN: Metronome ready. Press Ctrl+C to terminate.")
-        mqtt_client.loop_start()
     except KeyboardInterrupt:
         print("\nMAIN: Shutting down")
     finally:
