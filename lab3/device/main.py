@@ -4,17 +4,16 @@ import json
 import threading
 import paho.mqtt.client as mqtt
 from gpiozero import Button, LED
-import json
 
 from metronome import Metronome
 
-# Pin configuration
+#PINS
 BTN_BPM = 26
 BTN_MODE = 21
 LED_GREEN = 24
 LED_RED = 25
 
-# Topic definition
+#TOPICS
 TOPIC_BASE = "metronome/fdfgroup/"
 TOPIC_CMD = TOPIC_BASE + "cmd/"
 TOPIC_STATE = TOPIC_BASE + "state/"
@@ -23,55 +22,100 @@ TOPIC_STATUS = TOPIC_BASE + "status"
 
 PORT = 1883
 
-def on_message(client, usedata, message):
-    print("distinguire se è un set_bpm o un set_mode")
-
+my_metronome = Metronome()
+stop_event = threading.Event()
 
 btn_mode = Button(BTN_MODE, pull_up=False, bounce_time=0.05)
 btn_tap = Button(BTN_BPM, pull_up=False, bounce_time=0.05)
 led_green = LED(LED_GREEN)
 led_red = LED(LED_RED)
 
+
+#GENERAL PUBLISH FUNCTION
+def publish_state():
+    print("Publishing state")
+    mode_json = json.dumps({"mode": my_metronome.get_mode()})
+    bpm_json = json.dumps({"bpm": my_metronome.get_bpm()})
+    min_json = json.dumps({"min": my_metronome.get_min()})
+    max_json = json.dumps({"max": my_metronome.get_max()})
+    mqtt_client.publish(TOPIC_STATE + "mode", mode_json, qos=1, retain=True)
+    mqtt_client.publish(TOPIC_STATE + "bpm", bpm_json, qos=1, retain=True)
+    mqtt_client.publish(TOPIC_STATE + "min", min_json, qos=1, retain=True)
+    mqtt_client.publish(TOPIC_STATE + "max", max_json, qos=1, retain=True)
+
+#CONNECTION HANDLER
+def on_connect(client, userdata, flags, rc, *args):
+    print("Connected to broker with result code:", rc)
+    client.subscribe(TOPIC_CMD + "#", qos=1)
+    client.publish(TOPIC_STATUS, json.dumps({"status": "online"}), qos=1, retain=True)
+    publish_state()
+
+
+#MESSAGE HANDLER
+def on_message(client, userdata, msg):
+    print(msg.topic, msg.payload.decode())
+    payload = json.loads(msg.payload.decode())
+    topic = msg.topic.split('/')[-1]
+    #SET_BPM
+    if topic == 'set_bpm':
+        bpm = int(payload['bpm'])
+        my_metronome.set_bpm(bpm)
+        publish_state()
+    #SET_MODE
+    elif topic == 'set_mode':
+        mode = payload['mode']
+        current_mode = my_metronome.get_mode()
+        if mode == 'learn' and current_mode != 'learn':
+            my_metronome.start_timing()
+            publish_state()
+        elif mode == 'play' and current_mode != 'play':
+            my_metronome.stop_timing()
+            publish_state()
+    #RESET_MIN
+    elif topic == 'reset_min':
+        my_metronome.reset_min()
+        min_json = json.dumps({"min": my_metronome.get_min()})
+        mqtt_client.publish(TOPIC_STATE + "min", min_json, qos=1, retain=True)
+    #RESET_MAX
+    elif topic == 'reset_max':
+        my_metronome.reset_max()
+        max_json = json.dumps({"max": my_metronome.get_max()})
+        mqtt_client.publish(TOPIC_STATE + "max", max_json, qos=1, retain=True)
+
+
+#INITIALIZATION
 mqtt_client = mqtt.Client()
-mqtt_client.connect('localhost',1883)
-
+mqtt_client.on_connect = on_connect
 mqtt_client.on_message = on_message
-mqtt_client.subscribe(TOPIC_CMD + "#")
 
+#LWT
+mqtt_client.will_set(
+    TOPIC_STATUS,
+    json.dumps({"status": "offline"}),
+    qos=1,
+    retain=True
+)
 
-my_metronome = Metronome()
-stop_event = threading.Event()
+#BROKER CONNECTION
+mqtt_client.connect('localhost', PORT)
 
-# Handling changing mode
+#MODE BUTTON HANDLER
 def on_mode_pressed():
     print("MAIN: registered rising edge MODE\n switch mode")
     my_metronome.switch_mode()
     mode = my_metronome.get_mode()
-
-    #publish the new mode
-    mode_json = json.dumps({"mode": mode})
-    mqtt_client.publish(TOPIC_STATE + "mode", mode_json, qos=1, retain=True)
-
     print(f"MAIN: MODE = {mode}")
-
     if mode == "learn":
         print("\n------------------START LEARNING------------------\n")
+        mode_json = json.dumps({"mode": mode})
+        mqtt_client.publish(TOPIC_STATE + "mode", mode_json, qos=1, retain=True)
     else:
         print("\n------------------START PLAYING------------------\n")
         print(f"MAIN: bpm = {my_metronome.get_bpm()}\n")
-
-        #publish bpm, min, max (updated values)
-        bpm_json = json.dumps({"bpm": my_metronome.get_bpm()})
-        min_json = json.dumps({"min": my_metronome.get_min()})
-        max_json = json.dumps({"max": my_metronome.get_max()})
-
-        mqtt_client.publish(TOPIC_STATE + "bpm", bpm_json, qos=1, retain=True)
-        mqtt_client.publish(TOPIC_STATE + "min", min_json, qos=1, retain=True)
-        mqtt_client.publish(TOPIC_STATE + "max", max_json, qos=1, retain=True)
+        publish_state()
 
 
-
-# Handling tap button
+#TAP BUTTON HANDLER
 def pulse_red():
     led_red.on()
     time.sleep(0.020)
@@ -86,7 +130,6 @@ btn_mode.when_pressed = on_mode_pressed
 btn_tap.when_pressed = on_tap_pressed
 
 
-# Thread for blinking the green LED (in PLAY mode)
 def blink_loop():
     pulse_duration = 0.050 
 
@@ -111,24 +154,32 @@ def blink_loop():
             time.sleep(0.050)
 
 
-# Main
 def main():
     print("MAIN: Starting Metronome")
 
-    # Starting the blink thread
+    #START MQTT LOOP
+    mqtt_client.loop_start()
+
+    #START BLINK THREAD
     blink_thread = threading.Thread(target=blink_loop, daemon=True)
     blink_thread.start()
 
     try:
         print("MAIN: Metronome ready. Press Ctrl+C to terminate.")
-        mqtt_client.loop_start()
         while not stop_event.is_set():
             time.sleep(1)
     except KeyboardInterrupt:
         print("\nMAIN: Shutting down")
     finally:
-        mqtt_client.disconnect()
         stop_event.set()
+        #PUBLISH OFFLINE STATUS AND DISCONNECT MQTT
+        try:
+            mqtt_client.publish(TOPIC_STATUS, json.dumps({"status": "offline"}), qos=1, retain=True)
+            mqtt_client.loop_stop()
+            mqtt_client.disconnect()
+        except Exception:
+            pass
+
         led_green.off()
         led_red.off()
         led_green.close()
