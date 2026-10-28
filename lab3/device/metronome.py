@@ -13,6 +13,7 @@ class Metronome:
         self._min_bpm = 0
         self._max_bpm = 0
         self._last_tap_ms = 0
+        self._number_taps = 0
 
     def get_mode(self) -> str:
         """Return 'learn' or 'play' depending on the current mode"""
@@ -37,6 +38,7 @@ class Metronome:
             self._timing = True
             self._beat_count = 0
             self._last_tap_ms = 0
+            self._number_taps = 0
             self._beats = [0] * self.BEAT_SAMPLES
             print(f"THREAD: started learn mode, current bpm is {self._current_bpm}")
 
@@ -65,7 +67,8 @@ class Metronome:
             # if it's the first tap in the sequence
             if self._last_tap_ms == 0:
                 self._last_tap_ms = now_ms
-                print(f"METRONOME: tap number: 0/{self.BEAT_SAMPLES}")
+                print(f"METRONOME: tap number: {self._number_taps+1}")
+                self._number_taps += 1
                 return
 
             delta_ms = now_ms - self._last_tap_ms
@@ -79,8 +82,9 @@ class Metronome:
             if self._beat_count < self.BEAT_SAMPLES:
                 self._beat_count += 1
 
-            print(f"METRONOME: tap number: {self._beat_count}/{self.BEAT_SAMPLES}")
-
+            print(f"METRONOME: tap number: {self._number_taps+1}")
+            self._number_taps += 1
+            
     def set_bpm(self, bpm: int):
         """Set current BPM"""
         with self._lock:
