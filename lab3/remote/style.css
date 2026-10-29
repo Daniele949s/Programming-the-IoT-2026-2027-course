@@ -171,6 +171,11 @@ input[type="number"]:focus {
     color: #ffffff;
 }
 
+.btn-tap {
+    background-color: #e81a40;
+    color: #ffffff;
+}
+
 .btn-primary:hover {
     background-color: #1557b0;
 }
