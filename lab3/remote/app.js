@@ -9,6 +9,7 @@ client.on("connect", () => {
     console.log("Connected to MQTT Broker via WebSocket");
     client.subscribe(topicBase + "state/#", { qos: 1 });
     client.subscribe(topicBase + "status", { qos: 1 });
+    client.subscribe(topicBase + "event/beat", { qos: 0 });
 });
 
 // Ricezione messaggi
@@ -23,6 +24,14 @@ client.on("message", (topic, message) => {
         } else {
             badge.innerText = "Offline";
             badge.className = "status-badge offline";
+        }
+    } else if (topic === topicBase + "event/beat") {
+        let led = document.getElementById("beat-indicator");
+        if (led) {
+            led.classList.add("active");
+            setTimeout(() => {
+                led.classList.remove("active");
+            }, 70);
         }
     } else if (topic === topicBase + "state/bpm") {
         document.getElementById("current-bpm").innerText = data.bpm;

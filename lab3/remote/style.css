@@ -65,6 +65,20 @@ body {
     margin-bottom: 1.2rem;
 }
 
+.pulse-indicator {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background-color: #e0e0e0;
+    margin: 0 auto 0.5rem auto;
+    transition: background-color 0.05s ease, box-shadow 0.05s ease;
+}
+
+.pulse-indicator.active {
+    background-color: #00c853;
+    box-shadow: 0 0 10px #00c853;
+}
+
 .bpm-number {
     font-size: 3rem;
     font-weight: 700;

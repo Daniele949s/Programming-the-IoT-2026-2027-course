@@ -8,12 +8,12 @@ class Metronome:
         self._lock = threading.RLock()
         self._timing = False  # False = "play", True = "learn"
         self._beats = [0] * self.BEAT_SAMPLES
-        self._beat_count = 0  # Numero di intervalli registrati
+        self._beat_count = 0  # Number of intervals recorder (max BEAT_SAMPLES)
         self._current_bpm = 0
         self._min_bpm = 0
         self._max_bpm = 0
         self._last_tap_ms = 0
-        self._number_taps = 0
+        self._number_taps = 0 # Number of intervals effectively recorded during a learning session
 
     def get_mode(self) -> str:
         """Return 'learn' or 'play' depending on the current mode"""
@@ -46,7 +46,7 @@ class Metronome:
         """Start the PLAYING mode"""
         with self._lock:
             self._timing = False
-            # Almeno 4 tap sono necessari (definiscono almeno 3 intervalli temporali)
+            # At least 4 taps (3 intervals) are needed to compute a new BPM value 
             if self._beat_count >= 3:
                 samples = min(self._beat_count, self.BEAT_SAMPLES)
                 total_ms = sum(self._beats[:samples])
