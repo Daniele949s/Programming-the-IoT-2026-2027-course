@@ -4,7 +4,7 @@ let topicBase = "metronome/fdfgroup/";
 let client = mqtt.connect(brokerUrl);
 let currentMode = "play";
 
-// Connessione e sottoscrizioni
+// Handle connection
 client.on("connect", () => {
     console.log("Connected to MQTT Broker via WebSocket");
     client.subscribe(topicBase + "state/#", { qos: 1 });
@@ -12,7 +12,7 @@ client.on("connect", () => {
     client.subscribe(topicBase + "event/beat", { qos: 0 });
 });
 
-// Ricezione messaggi
+// Handle new messages
 client.on("message", (topic, message) => {
     let data = JSON.parse(message.toString());
 
@@ -45,7 +45,7 @@ client.on("message", (topic, message) => {
     }
 });
 
-// Invio nuovo BPM
+// Send new BPM value
 function setBpm() {
     let input = document.getElementById("input-bpm");
     let bpm = parseInt(input.value);
@@ -57,15 +57,20 @@ function setBpm() {
     input.value = "";
 }
 
-// Cambio modalità (Learn / Play)
+// Switch mode (Learn / Play)
 function switchMode() {
     let nextMode = currentMode === "learn" ? "play" : "learn";
     let payload = JSON.stringify({ mode: nextMode });
     client.publish(topicBase + "cmd/set_mode", payload, { qos: 1 });
 }
 
-// Reset metrica min / max
+// Reset min/max
 function resetMetric(metric) {
     let payload = JSON.stringify({ reset: true });
     client.publish(topicBase + "cmd/reset_" + metric, payload, { qos: 1 });
+}
+
+function doTap() {
+    let payload = JSON.stringify({ tap: tap });
+    client.publish(topicBase + "cmd/tap", payload, { qos: 1 });
 }
