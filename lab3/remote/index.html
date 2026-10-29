@@ -10,13 +10,13 @@
 
 <body>
     <div class="dashboard-container">
-        <!-- Titolo e stato device -->
+        <!-- Title and device state -->
         <div class="header">
             <h1>Metronome</h1>
             <span id="device-status" class="status-badge offline">Offline</span>
         </div>
 
-        <!-- BPM attuale e Modalità -->
+        <!-- Actual BPM, Mode and remote Tap button -->
         <div class="metronome-visual">
             <div id="beat-indicator" class="pulse-indicator"></div>
             <div id="current-bpm" class="bpm-number">--</div>
@@ -26,7 +26,7 @@
             <button class="btn btn-tap" onclick="doTap()">Tap</button>
         </div>
 
-        <!-- Min e Max -->
+        <!-- Min and Max -->
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-header">
@@ -50,7 +50,7 @@
             </div>
         </div>
 
-        <!-- Controlli -->
+        <!-- Commands -->
         <div class="control-section">
             <div class="input-group">
                 <input type="number" id="input-bpm" placeholder="BPM" min="1" max="300">
@@ -61,7 +61,7 @@
         </div>
     </div>
 
-    <!-- Libreria MQTT -->
+    <!-- MQTT Library -->
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <script src="app.js"></script>
 </body>
