@@ -76,23 +76,19 @@ function doTap() {
 }
 
 function setMin() {
-    let input = document.getElementById("min-bpm").innerText.trim();
-    let bpm = parseInt(input.value);
+    let text = document.getElementById("min-bpm").innerText.trim();
+    let bpm = parseInt(text);
     if (!bpm || isNaN(bpm)) return;
 
     let payload = JSON.stringify({ bpm: bpm });
     client.publish(topicBase + "cmd/set_bpm", payload, { qos: 1 });
-
-    input.value = "";
 }
 
-
 function setMax() {
-    let input = document.getElementById("max-bpm").innerText.trim();
-    let bpm = parseInt(input.value);
+    let text = document.getElementById("max-bpm").innerText.trim();
+    let bpm = parseInt(text);
     if (!bpm || isNaN(bpm)) return;
 
     let payload = JSON.stringify({ bpm: bpm });
     client.publish(topicBase + "cmd/set_bpm", payload, { qos: 1 });
-
 }
