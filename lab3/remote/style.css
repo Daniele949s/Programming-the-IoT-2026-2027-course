@@ -215,3 +215,8 @@ input[type="number"]:focus {
     background-color: #d93025;
     color: #ffffff;
 }
+
+.btn-set:hover {
+    background-color: #1557b0;
+    color: #ffffff;
+}
