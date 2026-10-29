@@ -76,7 +76,7 @@ function doTap() {
 }
 
 function setMin() {
-    let input = document.getElementById("min-bpm");
+    let input = document.getElementById("min-bpm").innerText.trim();
     let bpm = parseInt(input.value);
     if (!bpm || isNaN(bpm)) return;
 
@@ -88,12 +88,11 @@ function setMin() {
 
 
 function setMax() {
-    let input = document.getElementById("max-bpm");
+    let input = document.getElementById("max-bpm").innerText.trim();
     let bpm = parseInt(input.value);
     if (!bpm || isNaN(bpm)) return;
 
     let payload = JSON.stringify({ bpm: bpm });
     client.publish(topicBase + "cmd/set_bpm", payload, { qos: 1 });
 
-    input.value = "";
 }
