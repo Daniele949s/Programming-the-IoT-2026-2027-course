@@ -86,8 +86,8 @@ def on_message(client, userdata, msg):
         max_json = json.dumps({"max": my_metronome.get_max()})
         mqtt_client.publish(TOPIC_STATE + "max", max_json, qos=1, retain=True)
 
-    elif topic == 'tap'
-        my_metronome.tap()
+    elif topic == 'tap': 
+        on_tap_pressed()
 
 #mqtt_client INITILIZATION
 mqtt_client = mqtt.Client()
@@ -189,14 +189,14 @@ def main():
         mqtt_client.disconnect()
     except Exception:
         pass
-
-    led_green.off()
-    led_red.off()
-    led_green.close()
-    led_red.close()
-    btn_mode.close()
-    btn_tap.close()
-    print("MAIN: Stopped.")
+    finally:
+        led_green.off()
+        led_red.off()
+        led_green.close()
+        led_red.close()
+        btn_mode.close()
+        btn_tap.close()
+        print("MAIN: Stopped.")
 
 if __name__ == "__main__":
     main()

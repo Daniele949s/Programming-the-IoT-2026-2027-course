@@ -22,6 +22,7 @@
             <div id="current-bpm" class="bpm-number">--</div>
             <div class="bpm-label">Current BPM</div>
             <div id="current-mode" class="mode-label">PLAY</div>
+            <br>
             <button class="btn btn-tap" onclick="doTap()">Tap</button>
         </div>
 
@@ -31,6 +32,8 @@
                 <div class="stat-header">
                     <span class="stat-title">Min BPM</span>
                     <button class="btn-danger-sm" onclick="resetMetric('min')">Reset</button>
+                    <br>
+                    <button class="btn-set" onclick="setMin()">Set</button>
                 </div>
                 <div id="min-bpm" class="stat-value">--</div>
             </div>
@@ -39,6 +42,9 @@
                 <div class="stat-header">
                     <span class="stat-title">Max BPM</span>
                     <button class="btn-danger-sm" onclick="resetMetric('max')">Reset</button>
+                    <br>
+                    <button class="btn-set" onclick="setMax()">Set</button>
+
                 </div>
                 <div id="max-bpm" class="stat-value">--</div>
             </div>

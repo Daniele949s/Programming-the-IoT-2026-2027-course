@@ -71,6 +71,29 @@ function resetMetric(metric) {
 }
 
 function doTap() {
-    let payload = JSON.stringify({ tap: tap });
+    let payload = JSON.stringify({ tap: true });
     client.publish(topicBase + "cmd/tap", payload, { qos: 1 });
+}
+
+function setMin() {
+    let input = document.getElementById("min-bpm");
+    let bpm = parseInt(input.value);
+    if (!bpm || isNaN(bpm)) return;
+
+    let payload = JSON.stringify({ bpm: bpm });
+    client.publish(topicBase + "cmd/set_bpm", payload, { qos: 1 });
+
+    input.value = "";
+}
+
+
+function setMax() {
+    let input = document.getElementById("max-bpm");
+    let bpm = parseInt(input.value);
+    if (!bpm || isNaN(bpm)) return;
+
+    let payload = JSON.stringify({ bpm: bpm });
+    client.publish(topicBase + "cmd/set_bpm", payload, { qos: 1 });
+
+    input.value = "";
 }
