@@ -34,6 +34,8 @@ class Metronome:
 
     def start_timing(self):
         """Start the LEARNING mode"""
+        print("\n------------------START LEARNING------------------\n")
+
         with self._lock:
             self._timing = True
             self._beat_count = 0
@@ -44,6 +46,8 @@ class Metronome:
 
     def stop_timing(self):
         """Start the PLAYING mode"""
+        print("\n------------------START PLAYING------------------\n")
+
         with self._lock:
             self._timing = False
             # At least 4 taps (3 intervals) are needed to compute a new BPM value 
