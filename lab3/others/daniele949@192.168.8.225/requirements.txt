@@ -1,2 +1,0 @@
-# Libreria ufficiale per la gestione GPIO su Raspberry Pi 4B
-gpiozero>=2.0
