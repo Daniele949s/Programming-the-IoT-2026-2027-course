@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VSS Edge Dashboard & Mini-IDE - Lab 4</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-container">
+    
+    <!-- HEADER -->
+    <header class="top-nav">
+      <div class="brand">
+        <div class="logo-icon">🚦</div>
+        <div>
+          <h1>Virtual Smart Space (VSS) · Edge Layer</h1>
+          <p class="subtitle">B8019 Programming IoT — Lab 4: Microservices Orchestrator</p>
+        </div>
+      </div>
+      <div class="system-pills">
+        <div class="pill" id="edge-status-pill">
+          <span class="status-dot green"></span>
+          <span>Edge Server: <strong id="edge-ip-display">Loading...</strong></span>
+        </div>
+        <div class="pill" id="rpi-count-pill">
+          <span class="status-dot" id="rpi-status-dot"></span>
+          <span>Connected Things: <strong id="device-count">0</strong></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN GRID -->
+    <main class="dashboard-grid">
+
+      <!-- LEFT COLUMN: STEP 3 (SERVICES) + STEP 6 (TELEMETRY) -->
+      <section class="left-pane">
+        
+        <!-- CARD 1: STEP 3 - REPORTED SERVICE VECTORS -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="badge step-badge">Step 3</span>
+              <h2>Reported Service Vectors</h2>
+            </div>
+            <button class="btn-icon" id="btn-refresh-services" title="Refresh Services">🔄</button>
+          </div>
+          <p class="card-desc">
+            Services advertised by RPi platforms using canonical 4-tuple vectors:
+            <code>(RPi identifier, service name, No. of inputs, parameter names)</code>
+          </p>
+
+          <div class="table-wrapper">
+            <table class="services-table">
+              <thead>
+                <tr>
+                  <th>RPi Thing</th>
+                  <th>Service Name</th>
+                  <th>Inputs</th>
+                  <th>Parameters</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="services-table-body">
+                <tr>
+                  <td colspan="5" class="empty-state">
+                    Waiting for RPi to report its service vectors...
+                    <br><small>Start <code>./sensor &lt;EDGE_IP&gt;</code> on the Raspberry Pi</small>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- CARD 2: STEP 6 - LIVE RESULTS & ACTUATOR MONITOR -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="badge step-badge">Step 6</span>
+              <h2>Physical Layer Telemetry & Results</h2>
+            </div>
+            <span class="status-indicator" id="live-indicator">IDLE</span>
+          </div>
+          <p class="card-desc">Real-time status of the HC-SR04 sensor and the 3 discrete LEDs (Red, Yellow, Green).</p>
+
+          <div class="telemetry-grid">
+            <!-- Distance Sensor Gauge -->
+            <div class="telemetry-box sensor-box">
+              <div class="box-label">HC-SR04 Ultrasonic Distance</div>
+              <div class="numeric-display">
+                <span id="distance-val">--</span> <span class="unit">cm</span>
+              </div>
+              <div class="meter-track">
+                <div class="meter-bar" id="distance-bar" style="width: 0%;"></div>
+              </div>
+              <div class="meter-scale">
+                <span>0 cm</span>
+                <span>15 cm</span>
+                <span>40+ cm</span>
+              </div>
+            </div>
+
+            <!-- 3 Discrete LEDs Traffic Light Panel -->
+            <div class="telemetry-box actuator-box">
+              <div class="box-label">3 Discrete LEDs (Traffic Light Panel)</div>
+              <div class="traffic-light-housing">
+                <!-- RED LED -->
+                <div class="led-unit">
+                  <div class="led-bulb red-bulb off" id="virtual-led-red"></div>
+                  <span class="led-tag">RED (GPIO 21)</span>
+                </div>
+                <!-- YELLOW LED -->
+                <div class="led-unit">
+                  <div class="led-bulb yellow-bulb off" id="virtual-led-yellow"></div>
+                  <span class="led-tag">YELLOW (GPIO 20)</span>
+                </div>
+                <!-- GREEN LED -->
+                <div class="led-unit">
+                  <div class="led-bulb green-bulb off" id="virtual-led-green"></div>
+                  <span class="led-tag">GREEN (GPIO 16)</span>
+                </div>
+              </div>
+              <div class="led-caption" id="led-caption">ALL LEDs OFF</div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- RIGHT COLUMN: STEP 4 & 5 (MINI-IDE & ORCHESTRATION) -->
+      <section class="right-pane">
+        
+        <div class="card ide-card">
+          <div class="card-header">
+            <div class="card-title">
+              <span class="badge step-badge">Step 4 & 5</span>
+              <h2>Mini-IDE: Compose IoT Application</h2>
+            </div>
+            <div class="relationship-badges">
+              <span class="pill-badge">Order-based</span>
+              <span class="pill-badge">Condition-based</span>
+            </div>
+          </div>
+          <p class="card-desc">
+            Compose your IoT logic connecting services via <strong>Order</strong> or <strong>Condition</strong> relationships:
+          </p>
+
+          <!-- Quick Templates Bar -->
+          <div class="templates-bar">
+            <span class="templates-label">Presets:</span>
+            <button class="btn-chip" data-template="proximity-3stage">🚦 3-Stage Distance (Red/Yellow/Green)</button>
+            <button class="btn-chip" data-template="stop-go">🛑 Stop & Go (Condition)</button>
+            <button class="btn-chip" data-template="order">⏱️ Calibrate then Measure (Order)</button>
+            <button class="btn-chip" data-template="test-yellow">🟡 Test Yellow LED</button>
+          </div>
+
+          <!-- Code Editor Area -->
+          <div class="editor-wrapper">
+            <textarea id="ide-editor" spellcheck="false" placeholder="// Compose application here...
+// Condition-based:
+IF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)
+
+// Order-based:
+// RUN RPi_1.Turn_Off_LEDs() THEN RPi_1.Read_Distance()"></textarea>
+          </div>
+
+          <!-- Execution Controls -->
+          <div class="ide-controls">
+            <button class="btn btn-primary" id="btn-run-once">
+              ▶ Run Application Once
+            </button>
+            <button class="btn btn-secondary" id="btn-toggle-loop">
+              🔄 Start Continuous Loop (400ms)
+            </button>
+            <button class="btn btn-danger" id="btn-stop-led">
+              ⏹ Turn Off All LEDs
+            </button>
+          </div>
+
+          <!-- Execution Log Terminal -->
+          <div class="terminal-wrapper">
+            <div class="terminal-header">
+              <span>Edge Orchestrator Trace & API Call Logs</span>
+              <button class="btn-text" id="btn-clear-logs">Clear</button>
+            </div>
+            <div class="terminal-body" id="ide-terminal">
+              <div class="terminal-line info">[Edge Ready] Compose an application above and click 'Run'.</div>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="app-footer">
+      <span>University of Florida / University of Bologna · Programming IoT</span>
+      <span>Lab 4 — Microservices for Smart Space (3-LED Setup)</span>
+    </footer>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

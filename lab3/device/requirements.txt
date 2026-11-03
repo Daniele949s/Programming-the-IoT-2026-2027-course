@@ -1,3 +1,2 @@
-# Librerie ufficiali per Raspberry Pi 4B e MQTT
 gpiozero>=2.0
 paho-mqtt>=2.0.0
