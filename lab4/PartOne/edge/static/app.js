@@ -1,4 +1,3 @@
-// Edge Dashboard Controller - Lab 4
 let loopTimer = null;
 
 window.addEventListener('load', () => {
@@ -10,7 +9,7 @@ window.addEventListener('load', () => {
     document.getElementById('btn-stop').addEventListener('click', turnOffLeds);
 });
 
-// Step 3: Fetch available service vectors
+// Fetch available service vector
 function fetchServices() {
     fetch('/api/services')
         .then(res => res.json())
@@ -32,7 +31,7 @@ function fetchServices() {
         .catch(err => console.warn('Error fetching services:', err));
 }
 
-// Step 4 & 5: Run rule composed in the Mini-IDE
+// Run code in the IDE
 function runCode() {
     const code = document.getElementById('code-editor').value.trim();
     if (!code) return;
@@ -44,7 +43,8 @@ function runCode() {
     })
     .then(res => res.json())
     .then(data => {
-        // Step 6: Display results
+        
+        //display results
         if (data.sensor_value !== null && data.sensor_value !== undefined) {
             document.getElementById('dist-display').textContent = data.sensor_value.toFixed(1);
         }
@@ -87,8 +87,17 @@ function turnOffLeds() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: 'CALL RPi_1.Turn_Off_LEDs()' })
-    }).then(() => {
+    })
+    .then(res => res.json())
+    .then(data => {
         document.getElementById('led-display').textContent = 'ALL OFF';
         document.getElementById('log-output').textContent = 'Turned off all LEDs.';
+    })
+    .catch(err => {
+        document.getElementById('log-output').textContent = 'Error: ' + err.message;
     });
+}
+
+function loadExample(code) {
+    document.getElementById('code-editor').value = code;
 }

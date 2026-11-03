@@ -13,23 +13,27 @@ RPI_IP = "127.0.0.1"
 REGISTERED_SERVICES = []
 LED_STATE = {"red": 0, "yellow": 0, "green": 0}
 
-def call_rpi(service_name, params=None):
-    """Sends a REST HTTP call to the Raspberry Pi."""
+def call_rpi(service_name, params=None, method=None):
+    """Sends an HTTP call to RPi"""
     url = f"http://{RPI_IP}:8080/api/services/{service_name}"
-    data = json.dumps(params).encode() if params else None
+    if method is None:
+        method = 'GET' if service_name == 'Read_Distance' else 'POST'
+
+    data = json.dumps(params).encode() if params is not None else (b'{}' if method == 'POST' else None)
     req = urllib.request.Request(
         url, data=data, 
         headers={'Content-Type': 'application/json'}, 
-        method='POST' if params else 'GET'
+        method=method
     )
     try:
         with urllib.request.urlopen(req, timeout=2.5) as resp:
-            return json.loads(resp.read().decode())
+            content = resp.read().decode()
+            return json.loads(content) if content else {"status": "ok"}
     except Exception as e:
         return {"error": str(e)}
 
 def exec_call(call_str):
-    """Parses and executes a single service call: e.g. RPi_1.Set_LEDs(1, 0, 0)"""
+    """Parses and executes a single service call"""
     call_str = call_str.strip()
     if '(' not in call_str:
         return {}
@@ -49,17 +53,18 @@ def exec_call(call_str):
             if 'Red' in name: LED_STATE["red"] = vals[0]
             if 'Yellow' in name: LED_STATE["yellow"] = vals[0]
             if 'Green' in name: LED_STATE["green"] = vals[0]
-    elif 'Turn_Off' in name:
+    elif 'Turn_Off' in name or 'TurnOff' in name:
+        name = 'Turn_Off_LEDs'
         LED_STATE["red"] = LED_STATE["yellow"] = LED_STATE["green"] = 0
 
     return call_rpi(name, params)
 
 def run_ide_rule(code):
-    """Parses and executes the Mini-IDE rule (Order-based or Condition-based)."""
+    """Parses and executes the code provided bi the IDE"""
     logs = [f"Rule: {code}"]
     dist_val = None
 
-    # 1. Condition-based: IF <sensor> <op> <val> DO <action1> [ELSE DO <action2>]
+    # IF <sensor> <op> <val> DO <action1> [ELSE DO <action2>]
     if "IF" in code:
         cond_part, do_part = code.replace("IF", "", 1).split("DO", 1)
         else_action = None
@@ -90,7 +95,7 @@ def run_ide_rule(code):
                     logs.append(f"Condition is FALSE -> No ELSE branch.")
                 break
 
-    # 2. Order-based: RUN <action1> THEN <action2>
+    # RUN <action1> THEN <action2>
     elif "THEN" in code:
         act1, act2 = code.replace("RUN", "", 1).split("THEN", 1)
         logs.append(f"Order Step 1: {act1.strip()}")
@@ -101,7 +106,7 @@ def run_ide_rule(code):
         res2 = exec_call(act2)
         if 'value' in res2: dist_val = res2['value']
 
-    # 3. Direct service call
+    # Direct service call
     else:
         clean = code.replace("CALL", "", 1).strip()
         logs.append(f"Direct call: {clean}")
@@ -135,6 +140,12 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({'services': REGISTERED_SERVICES}).encode())
+        elif self.path in ['/api/turn_off', '/api/services/Turn_Off_LEDs']:
+            exec_call("RPi_1.Turn_Off_LEDs()")
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "ok", "led_states": LED_STATE}).encode())
         else:
             super().do_GET()
 
@@ -158,6 +169,13 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps(res).encode())
+
+        elif self.path in ['/api/turn_off', '/api/services/Turn_Off_LEDs']:
+            exec_call("RPi_1.Turn_Off_LEDs()")
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "ok", "led_states": LED_STATE}).encode())
 
 if __name__ == '__main__':
     server = HTTPServer(('0.0.0.0', PORT), EdgeHandler)

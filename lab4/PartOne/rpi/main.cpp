@@ -51,7 +51,7 @@ void service_turn_off_leds() {
     service_set_leds(0, 0, 0);
 }
 
-// Header configuration for HTTP communication like we did in Lab2
+// Header configuration for HTTP communication
 void reply_cors(http_request msg, status_code status, json::value body = json::value::null()) {
     http_response response(status);
     response.headers().add("Access-Control-Allow-Origin", "*");
@@ -59,6 +59,10 @@ void reply_cors(http_request msg, status_code status, json::value body = json::v
     response.headers().add("Access-Control-Allow-Headers", "Content-Type");
     if (!body.is_null()) {
         response.set_body(body);
+    } else {
+        json::value empty_ok = json::value::object();
+        empty_ok[U("status")] = json::value::string(U("ok"));
+        response.set_body(empty_ok);
     }
     msg.reply(response);
 }
@@ -115,7 +119,6 @@ void signal_handler(int signum) {
 
 bool init_hardware() {
     wiringPiSetupGpio();
-    // g_sensor.set_temperature(21.0f);
     if (!g_sensor.init()) {
         std::cerr << "[ERROR] Ultrasonic sensor initialization failed!" << std::endl;
         return false;
@@ -185,14 +188,16 @@ int main(int argc, char* argv[]) {
             reply_cors(msg, status_codes::OK, res);
         });
 
-        // 1. Read_Distance
-        auto dist_rest = rest::make_endpoint("/api/services/Read_Distance");
-        dist_rest.support(methods::GET, [](http_request msg) {
+        // 1. Read_Distance (supports both GET and POST)
+        auto dist_handler = [](http_request msg) {
             json::value res = json::value::object();
             res[U("service")] = json::value::string(U("Read_Distance"));
             res[U("value")]   = json::value::number(service_read_distance());
             reply_cors(msg, status_codes::OK, res);
-        });
+        };
+        auto dist_rest = rest::make_endpoint("/api/services/Read_Distance");
+        dist_rest.support(methods::GET, dist_handler);
+        dist_rest.support(methods::POST, dist_handler);
 
         // 2. Set_LEDs
         auto leds_rest = rest::make_endpoint("/api/services/Set_LEDs");
@@ -236,12 +241,22 @@ int main(int argc, char* argv[]) {
             }).wait();
         });
 
-        // 6. Turn_Off_LEDs
-        auto off_rest = rest::make_endpoint("/api/services/Turn_Off_LEDs");
-        off_rest.support(methods::POST, [](http_request msg) {
+        // 6. Turn_Off_LEDs (supports BOTH GET and POST)
+        auto handle_turn_off = [](http_request msg) {
             service_turn_off_leds();
-            reply_cors(msg, status_codes::OK);
-        });
+            json::value res = json::value::object();
+            res[U("status")]  = json::value::string(U("ok"));
+            res[U("service")] = json::value::string(U("Turn_Off_LEDs"));
+            reply_cors(msg, status_codes::OK, res);
+        };
+
+        auto off_rest = rest::make_endpoint("/api/services/Turn_Off_LEDs");
+        off_rest.support(methods::GET, handle_turn_off);
+        off_rest.support(methods::POST, handle_turn_off);
+
+        auto off_rest_sing = rest::make_endpoint("/api/services/Turn_Off_LED");
+        off_rest_sing.support(methods::GET, handle_turn_off);
+        off_rest_sing.support(methods::POST, handle_turn_off);
 
         // Start listening
         services_rest.open().wait();
@@ -251,6 +266,7 @@ int main(int argc, char* argv[]) {
         yellow_rest.open().wait();
         green_rest.open().wait();
         off_rest.open().wait();
+        off_rest_sing.open().wait();
 
         std::cout << "REST microservices listening on port 8080\n";
 
@@ -265,6 +281,7 @@ int main(int argc, char* argv[]) {
         yellow_rest.close().wait();
         green_rest.close().wait();
         off_rest.close().wait();
+        off_rest_sing.close().wait();
     }
 
     service_turn_off_leds();
