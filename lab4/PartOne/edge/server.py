@@ -30,7 +30,8 @@ REGISTERED_DEVICES = {}
 EXECUTION_HISTORY = []
 CURRENT_LED_STATE = {"red": 0, "yellow": 0, "green": 0}
 
-PORT = 5000
+DEFAULT_PORT = 5001  # Port 5001 avoids macOS AirPlay conflict on port 5000
+PORT = DEFAULT_PORT
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
 def get_local_ip():
@@ -43,6 +44,9 @@ def get_local_ip():
         return ip
     except Exception:
         return '127.0.0.1'
+
+class ReusableHTTPServer(HTTPServer):
+    allow_reuse_address = True
 
 class EdgeRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -230,7 +234,6 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
             params = {}
             if args_str.strip():
                 parts = [p.strip() for p in args_str.split(',')]
-                # Set_LEDs(red, yellow, green)
                 if service_name in ('Set_LEDs', 'Set_LED_Color') and len(parts) == 3:
                     params = {'red': int(parts[0]), 'yellow': int(parts[1]), 'green': int(parts[2])}
                 elif service_name in ('Set_Red_LED', 'Set_Yellow_LED', 'Set_Green_LED') and len(parts) >= 1:
@@ -260,9 +263,7 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
                 CURRENT_LED_STATE['green'] = 0
             result_summary['led_states'] = dict(CURRENT_LED_STATE)
 
-        # ---------------------------------------------------------------------
         # CASE 1: ORDER-BASED RELATIONSHIP (RUN ... THEN ...)
-        # ---------------------------------------------------------------------
         order_match = re.match(r'RUN\s+(.+?)\s+THEN\s+(.+)', code, re.IGNORECASE)
         if order_match:
             result_summary['relationship_type'] = 'Order-based (Sequential)'
@@ -289,7 +290,6 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
                 update_led_state_from_call(parsed_a[1], parsed_a[2])
                 result_summary['actions_taken'].append(f"Executed {parsed_a[1]}")
 
-                # Rule constraint: Service B runs ONLY after Service A runs successfully
                 parsed_b = parse_call(call_b_str)
                 if not parsed_b:
                     self._error_response(f"Invalid Service B syntax: {call_b_str}")
@@ -308,9 +308,7 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
                     logs.append(f"  [ERROR] Service B failed: {res_b.get('error')}")
                     result_summary['success'] = False
 
-        # ---------------------------------------------------------------------
         # CASE 2: CONDITION-BASED RELATIONSHIP (IF ... DO ... [ELSE DO ...])
-        # ---------------------------------------------------------------------
         elif code.upper().startswith('IF'):
             result_summary['relationship_type'] = 'Condition-based'
             cond_pattern = re.compile(
@@ -330,7 +328,6 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
 
             logs.append(f"[Step 5 Orchestrator] Condition-based: IF ({cond_call_str} {operator_str} {threshold_val})")
 
-            # 1. Execute Condition Service (Sensor reading)
             parsed_cond = parse_call(cond_call_str)
             res_cond = self._invoke_service(parsed_cond[0], parsed_cond[1], parsed_cond[2])
             logs.append(f"  [API Call 1] Dispatched {parsed_cond[1]} to {res_cond['url']} ({res_cond['elapsed_ms']} ms)")
@@ -344,7 +341,6 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
                 result_summary['sensor_value'] = sensor_val
                 logs.append(f"  [Sensor Reading] {parsed_cond[1]} returned {sensor_val} cm")
 
-                # 2. Evaluate condition
                 condition_met = False
                 if sensor_val >= 0:
                     if operator_str == '<': condition_met = (sensor_val < threshold_val)
@@ -356,7 +352,6 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
 
                 logs.append(f"  [Condition Evaluation] ({sensor_val} {operator_str} {threshold_val}) -> {condition_met}")
 
-                # 3. Choose branch
                 target_call_str = None
                 if condition_met:
                     target_call_str = do_call_str
@@ -378,9 +373,7 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
                         logs.append(f"  [ERROR] Actuator service failed: {res_target.get('error')}")
                         result_summary['success'] = False
 
-        # ---------------------------------------------------------------------
         # CASE 3: DIRECT SERVICE CALL (CALL ...)
-        # ---------------------------------------------------------------------
         else:
             clean_code = re.sub(r'^CALL\s+', '', code, flags=re.IGNORECASE)
             parsed = parse_call(clean_code)
@@ -413,10 +406,36 @@ class EdgeRequestHandler(SimpleHTTPRequestHandler):
 
 
 def main():
+    global PORT
     os.makedirs(STATIC_DIR, exist_ok=True)
-    server_address = ('0.0.0.0', PORT)
-    httpd = HTTPServer(server_address, EdgeRequestHandler)
 
+    # Allow custom port from CLI argument: python3 server.py 5001
+    candidate_ports = []
+    if len(sys.argv) > 1:
+        try:
+            candidate_ports.append(int(sys.argv[1]))
+        except ValueError:
+            pass
+    candidate_ports.extend([5001, 8000, 8081, 5000])
+
+    httpd = None
+    selected_port = None
+    for p in candidate_ports:
+        try:
+            server_address = ('0.0.0.0', p)
+            httpd = ReusableHTTPServer(server_address, EdgeRequestHandler)
+            selected_port = p
+            break
+        except OSError as e:
+            if e.errno == 48: # Address already in use
+                continue
+            raise
+
+    if not httpd:
+        print("[ERROR] Could not bind to any candidate port (5001, 8000, 8081, 5000).")
+        sys.exit(1)
+
+    PORT = selected_port
     local_ip = get_local_ip()
     print("=" * 65)
     print("  Virtual Smart Space (VSS) - Edge Layer Server Running")

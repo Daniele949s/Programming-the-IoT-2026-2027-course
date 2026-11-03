@@ -187,7 +187,7 @@ int main(int argc, char* argv[]) {
     // MODE 2: Edge Network Microservice Server (Steps 3 & 5)
     else {
         std::string edge_ip = (argc > 1) ? argv[1] : "127.0.0.1";
-        int edge_port = (argc > 2) ? std::stoi(argv[2]) : 5000;
+        int edge_port = (argc > 2) ? std::stoi(argv[2]) : 5001;
         int rpi_port = 8080;
 
         // Step 3: Register service vectors with the Edge device

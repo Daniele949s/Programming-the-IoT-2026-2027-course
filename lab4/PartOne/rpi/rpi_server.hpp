@@ -46,7 +46,7 @@ struct RPiServices {
  * @return true if registration succeeded, false otherwise.
  */
 bool register_services_with_edge(const std::string& edge_ip, 
-                                 int edge_port, 
+                                 int edge_port = 5001, 
                                  const std::string& rpi_id = "RPi_1", 
                                  int rpi_port = 8080);
 
