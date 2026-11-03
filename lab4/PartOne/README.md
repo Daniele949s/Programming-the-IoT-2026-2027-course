@@ -15,9 +15,9 @@ The Virtual Smart Space (VSS) implemented for Part One consists of two interacti
      - 🔴 **Red LED**: GPIO 21 (Pin 40)
      - 🟡 **Yellow LED**: GPIO 20 (Pin 38)
      - 🟢 **Green LED**: GPIO 16 (Pin 36)
-   - **Microservice Server**: Lightweight HTTP REST microserver on port `8080` (native POSIX sockets, zero third-party dependencies). Registers its service vectors with the Edge device upon boot and executes remote invocations from the Mini-IDE.
+   - **Microservice Server**: REST microserver on port `8080` using `cpprestsdk` (C++ REST SDK, same framework used in Lab 2) and `rest.hpp`. Registers its service vectors with the Edge device upon boot and executes remote invocations from the Mini-IDE.
 2. **Edge Layer (Laptop)**:
-   - Lightweight Python 3 HTTP server on port `5000` (Python standard library only).
+   - Lightweight Python 3 HTTP server on port `5001` (Python standard library only).
    - Web Dashboard & Mini-IDE (HTML5/CSS3/JavaScript).
    - **Service Registry (Step 3)**: Discovers and stores the canonical 4-tuple service vectors reported by the Pi.
    - **Mini-IDE & Orchestrator (Steps 4 & 5)**: Parses Order-based and Condition-based rules and translates them into REST API calls.
@@ -26,7 +26,7 @@ The Virtual Smart Space (VSS) implemented for Part One consists of two interacti
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                 EDGE LAYER (Laptop)                         │
-│  - Web Dashboard & Mini-IDE at http://localhost:5000        │
+│  - Web Dashboard & Mini-IDE at http://localhost:5001        │
 │  - Service Vector Registry                                  │
 │  - Rule Parser & API Orchestration Engine                   │
 └──────────────────────────┬──────────────────────────────────┘
@@ -122,7 +122,7 @@ In a terminal on your laptop:
 cd PartOne/edge
 python3 server.py
 ```
-Note the displayed laptop IP (e.g., `192.168.1.45`) and open **`http://localhost:5000`** in your browser.
+Note the displayed laptop IP (e.g., `192.168.1.45`) and open **`http://localhost:5001`** in your browser.
 
 ### Step B: Start the Physical Layer on the Raspberry Pi
 On the Raspberry Pi:
@@ -145,5 +145,5 @@ sudo ./sensor <LAPTOP_IP>
 | Member Name | Tasks & Responsibilities | Effort Percentage |
 |---|---|---|
 | **Member 1** | Ultrasonic driver design, median filtering, GPIO pinout, hardware testing | 33% |
-| **Member 2** | C++ REST microservice server, 3-LED multi-service registration, socket implementation | 33% |
+| **Member 2** | C++ REST microservice server via cpprestsdk, 3-LED multi-service registration, rest.hpp integration | 33% |
 | **Member 3** | Edge Python orchestrator, Mini-IDE rule parser, HTML5/CSS/JS dashboard, documentation | 34% |

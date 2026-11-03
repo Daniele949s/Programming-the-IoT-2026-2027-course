@@ -1,9 +1,9 @@
 CXX = g++
 CXXFLAGS = -Wall -Wextra -O2 -std=c++14
-LIBS = -lwiringPi -lpthread
+LIBS = -lcpprest -lwiringPi -lboost_system -lssl -lcrypto -lpthread
 
 TARGET = sensor
-OBJS = main.o ultrasonic.o rpi_server.o
+OBJS = main.o ultrasonic.o
 
 all: $(TARGET)
 

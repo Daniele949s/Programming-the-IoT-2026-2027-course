@@ -1,54 +1,43 @@
 #include <iostream>
-#include <iomanip>
 #include <chrono>
 #include <thread>
 #include <csignal>
 #include <atomic>
 #include <string>
+
 #include <wiringPi.h>
+#include <cpprest/http_listener.h>
+#include <cpprest/http_client.h>
+#include <cpprest/json.h>
+
 #include "ultrasonic.hpp"
-#include "rpi_server.hpp"
+#include "rest.hpp"
+
+using namespace web;
+using namespace web::http;
 
 // ============================================================================
 // HARDWARE CONFIGURATION (BCM GPIO Numbering)
 // ============================================================================
-// Ultrasonic Sensor HC-SR04
 constexpr int PIN_TRIG        = 5;   // GPIO 5  (Pin 29) - Ultrasonic Trigger
 constexpr int PIN_ECHO        = 6;   // GPIO 6  (Pin 31) - Ultrasonic Echo
-
-// 3 Discrete LEDs (Red, Yellow, Green)
 constexpr int PIN_LED_RED     = 21;  // GPIO 21 (Pin 40) - Red LED
 constexpr int PIN_LED_YELLOW  = 20;  // GPIO 20 (Pin 38) - Yellow LED
 constexpr int PIN_LED_GREEN   = 16;  // GPIO 16 (Pin 36) - Green LED
 
-// Positive logic: HIGH = ON, LOW = OFF (Common Cathode with 220 Ohm pull-down)
-constexpr bool COMMON_ANODE   = false;
+constexpr bool COMMON_ANODE = false;
 
-// Global sensor instance & termination flag
 static UltrasonicSensor g_sensor(PIN_TRIG, PIN_ECHO);
 static std::atomic<bool> g_keep_running(true);
 
 // ============================================================================
 // PART 1 - STEP 2: PHYSICAL SERVICES IMPLEMENTED AS INDEPENDENT FUNCTIONS
-// These functions are decoupled; orchestration happens via REST API.
 // ============================================================================
 
-/**
- * @brief SERVICE 1 (Sensor): Measures and returns current distance.
- * Vector: (RPi_1, Read_Distance, 0, none)
- * @return float Distance in cm, or negative value on error/timeout.
- */
 float service_read_distance() {
     return g_sensor.get_distance_cm();
 }
 
-/**
- * @brief SERVICE 2 (Actuator): Sets the state of all 3 LEDs simultaneously.
- * Vector: (RPi_1, Set_LEDs, 3, red_yellow_green)
- * @param red    1 = ON, 0 = OFF
- * @param yellow 1 = ON, 0 = OFF
- * @param green  1 = ON, 0 = OFF
- */
 void service_set_leds(int red, int yellow, int green) {
     if (COMMON_ANODE) {
         digitalWrite(PIN_LED_RED,    (red > 0) ? LOW : HIGH);
@@ -61,45 +50,75 @@ void service_set_leds(int red, int yellow, int green) {
     }
 }
 
-// Backward compatibility alias
-void service_set_led_color(int r, int g, int b) {
-    service_set_leds(r, b, g);
-}
-
-/**
- * @brief SERVICE 3 (Actuator): Controls the Red LED individually.
- * Vector: (RPi_1, Set_Red_LED, 1, state)
- */
 void service_set_red_led(int state) {
     digitalWrite(PIN_LED_RED, (COMMON_ANODE ? (state > 0 ? LOW : HIGH) : (state > 0 ? HIGH : LOW)));
 }
 
-/**
- * @brief SERVICE 4 (Actuator): Controls the Yellow LED individually.
- * Vector: (RPi_1, Set_Yellow_LED, 1, state)
- */
 void service_set_yellow_led(int state) {
     digitalWrite(PIN_LED_YELLOW, (COMMON_ANODE ? (state > 0 ? LOW : HIGH) : (state > 0 ? HIGH : LOW)));
 }
 
-/**
- * @brief SERVICE 5 (Actuator): Controls the Green LED individually.
- * Vector: (RPi_1, Set_Green_LED, 1, state)
- */
 void service_set_green_led(int state) {
     digitalWrite(PIN_LED_GREEN, (COMMON_ANODE ? (state > 0 ? LOW : HIGH) : (state > 0 ? HIGH : LOW)));
 }
 
-/**
- * @brief SERVICE 6 (Actuator): Turns off all 3 LEDs.
- * Vector: (RPi_1, Turn_Off_LEDs, 0, none)
- */
 void service_turn_off_leds() {
     service_set_leds(0, 0, 0);
 }
 
-void service_turn_off_led() {
-    service_turn_off_leds();
+// ============================================================================
+// HELPER: CORS RESPONSE (Same pattern as Lab 2)
+// ============================================================================
+void reply_cors(http_request msg, status_code status, json::value body = json::value::null()) {
+    http_response response(status);
+    response.headers().add("Access-Control-Allow-Origin", "*");
+    response.headers().add("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    response.headers().add("Access-Control-Allow-Headers", "Content-Type");
+    if (!body.is_null()) {
+        response.set_body(body);
+    }
+    msg.reply(response);
+}
+
+// ============================================================================
+// STEP 3: REGISTER SERVICE VECTORS WITH THE EDGE LAPTOP
+// ============================================================================
+void register_with_edge(const std::string& edge_ip, int edge_port, int rpi_port = 8080) {
+    std::cout << "[Step 3] Registering services to Edge: " << edge_ip << ":" << edge_port << "...\n";
+    try {
+        client::http_client client(U("http://" + edge_ip + ":" + std::to_string(edge_port)));
+
+        json::value payload = json::value::object();
+        payload[U("rpi_id")] = json::value::string(U("RPi_1"));
+        payload[U("port")]   = json::value::number(rpi_port);
+
+        auto make_vector = [](const std::string& name, int inputs, const std::string& input_names) {
+            json::value s = json::value::object();
+            s[U("rpi_id")]     = json::value::string(U("RPi_1"));
+            s[U("name")]       = json::value::string(U(name));
+            s[U("num_inputs")] = json::value::number(inputs);
+            s[U("inputs")]     = json::value::string(U(input_names));
+            return s;
+        };
+
+        json::value services_arr = json::value::array(6);
+        services_arr[0] = make_vector("Read_Distance", 0, "none");
+        services_arr[1] = make_vector("Set_LEDs",      3, "red, yellow, green");
+        services_arr[2] = make_vector("Set_Red_LED",   1, "state");
+        services_arr[3] = make_vector("Set_Yellow_LED",1, "state");
+        services_arr[4] = make_vector("Set_Green_LED", 1, "state");
+        services_arr[5] = make_vector("Turn_Off_LEDs", 0, "none");
+
+        payload[U("services")] = services_arr;
+
+        client.request(methods::POST, U("/api/register"), payload).then([](http_response resp) {
+            if (resp.status_code() == status_codes::OK) {
+                std::cout << "[Step 3] Service vectors registered successfully on Edge!\n";
+            }
+        }).wait();
+    } catch (const std::exception& e) {
+        std::cerr << "[Warning] Could not connect to Edge server (" << e.what() << "). Is server.py running?\n";
+    }
 }
 
 // ============================================================================
@@ -113,6 +132,7 @@ void signal_handler(int signum) {
 }
 
 bool init_hardware() {
+    wiringPiSetupGpio();
     g_sensor.set_temperature(21.0f);
     if (!g_sensor.init()) {
         std::cerr << "[ERROR] Ultrasonic sensor initialization failed!" << std::endl;
@@ -133,110 +153,135 @@ bool init_hardware() {
 int main(int argc, char* argv[]) {
     std::signal(SIGINT, signal_handler);
 
-    std::cout << "======================================================================\n";
-    std::cout << "  Lab 4 - Part One: IoT Physical Services (RPi)                      \n";
-    std::cout << "  Setup: 3 Discrete LEDs (Red=21, Yellow=20, Green=16) + HC-SR04     \n";
-    std::cout << "======================================================================\n\n";
+    std::cout << "====================================================\n";
+    std::cout << "  Lab 4 - Part One: IoT Physical Services (RPi)    \n";
+    std::cout << "  Framework: cpprestsdk (C++ REST SDK)             \n";
+    std::cout << "====================================================\n";
 
     if (!init_hardware()) {
         return 1;
     }
 
-    // STEP 3: Display Service Vectors
-    print_service_vectors("RPi_1");
-
-    // Bundle callbacks for HTTP service endpoints
-    RPiServices services;
-    services.read_distance = service_read_distance;
-    services.set_leds      = service_set_leds;
-    services.set_red       = service_set_red_led;
-    services.set_yellow    = service_set_yellow_led;
-    services.set_green     = service_set_green_led;
-    services.turn_off_all  = service_turn_off_leds;
-
-    // ------------------------------------------------------------------------
-    // MODE 1: Standalone Hardware Test (--test)
-    // ------------------------------------------------------------------------
+    // MODE 1: Standalone Hardware Test (if --test passed)
     if (argc > 1 && std::string(argv[1]) == "--test") {
-        std::cout << "\n[LOCAL TEST] Testing individual LEDs...\n";
-        std::cout << "  -> RED ON\n";
-        service_set_leds(1, 0, 0);
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
-
-        std::cout << "  -> YELLOW ON\n";
-        service_set_leds(0, 1, 0);
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
-
-        std::cout << "  -> GREEN ON\n";
-        service_set_leds(0, 0, 1);
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
-
-        std::cout << "  -> ALL OFF\n";
+        std::cout << "[LOCAL TEST] Cycling LEDs...\n";
+        service_set_leds(1, 0, 0); std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        service_set_leds(0, 1, 0); std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        service_set_leds(0, 0, 1); std::this_thread::sleep_for(std::chrono::milliseconds(800));
         service_turn_off_leds();
 
         std::cout << "\n[LOCAL TEST] Continuous distance reading (Ctrl+C to stop):\n";
         while (g_keep_running) {
             float distance = service_read_distance();
-            if (distance < 10.0f && distance > 0.0f) {
-                service_set_leds(1, 0, 0); // RED
-            } else if (distance >= 10.0f && distance < 20.0f) {
-                service_set_leds(0, 1, 0); // YELLOW
-            } else if (distance >= 20.0f) {
-                service_set_leds(0, 0, 1); // GREEN
+            if (distance < 5.0f && distance > 0.0f) {
+                service_set_leds(1, 0, 0);
+            } else if (distance >= 5.0f && distance < 10.0f) {
+                service_set_leds(0, 1, 0);
+            } else if (distance >= 10.0f) {
+                service_set_leds(0, 0, 1);
             }
-
-            if (distance > 0.0f) {
-                std::cout << "\r[TEST] Distance: " << std::fixed << std::setprecision(1) << std::setw(5) << distance << " cm    " << std::flush;
-            } else {
-                std::cout << "\r[TEST] Distance: [Out of Range]      " << std::flush;
-            }
+            std::cout << "\r[TEST] Distance: " << distance << " cm    " << std::flush;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
     }
-    // ------------------------------------------------------------------------
-    // MODE 2: Headless Server Mode (--server [edge_ip] [edge_port])
-    // ------------------------------------------------------------------------
-    else if (argc > 1 && std::string(argv[1]) == "--server") {
-        std::string edge_ip = (argc > 2) ? argv[2] : "127.0.0.1";
-        int edge_port = (argc > 3) ? std::stoi(argv[3]) : 5001;
-        int rpi_port = 8080;
-
-        // Step 3: Register service vectors with Edge device
-        register_services_with_edge(edge_ip, edge_port, "RPi_1", rpi_port);
-
-        // Step 5: Run HTTP REST server (blocking)
-        run_rpi_http_server(rpi_port, g_keep_running, services);
-    }
-    // ------------------------------------------------------------------------
-    // MODE 3: DEFAULT MODE (REST Server in background + Step 4 Trivial CLI IDE)
-    // ------------------------------------------------------------------------
+    // MODE 2: REST Microservices via cpprestsdk (Steps 3 & 5)
     else {
         std::string edge_ip = (argc > 1) ? argv[1] : "127.0.0.1";
         int edge_port = (argc > 2) ? std::stoi(argv[2]) : 5001;
-        int rpi_port = 8080;
 
-        // Step 3: Register service vectors with Edge device
-        register_services_with_edge(edge_ip, edge_port, "RPi_1", rpi_port);
+        // Step 3: Register service vectors with Edge laptop
+        register_with_edge(edge_ip, edge_port);
 
-        // Launch REST Server in a background thread
-        std::thread server_thread([&]() {
-            run_rpi_http_server(rpi_port, g_keep_running, services);
+        // Step 5: Define REST Endpoints using rest::make_endpoint (Lab 2 pattern)
+        auto services_rest = rest::make_endpoint("/api/services");
+        services_rest.support(methods::GET, [](http_request msg) {
+            json::value res = json::value::array();
+            reply_cors(msg, status_codes::OK, res);
         });
 
-        // Give server 100ms to bind
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        // 1. Read_Distance
+        auto dist_rest = rest::make_endpoint("/api/services/Read_Distance");
+        dist_rest.support(methods::GET, [](http_request msg) {
+            json::value res = json::value::object();
+            res[U("service")] = json::value::string(U("Read_Distance"));
+            res[U("value")]   = json::value::number(service_read_distance());
+            reply_cors(msg, status_codes::OK, res);
+        });
 
-        // Step 4: Run Trivial CLI IDE in the foreground
-        run_cli_ide("127.0.0.1", rpi_port, &g_keep_running);
+        // 2. Set_LEDs
+        auto leds_rest = rest::make_endpoint("/api/services/Set_LEDs");
+        leds_rest.support(methods::POST, [](http_request msg) {
+            msg.extract_json().then([&msg](json::value body) {
+                int r = body.has_field(U("red"))    ? body[U("red")].as_integer()    : 0;
+                int y = body.has_field(U("yellow")) ? body[U("yellow")].as_integer() : 0;
+                int g = body.has_field(U("green"))  ? body[U("green")].as_integer()  : 0;
+                service_set_leds(r, y, g);
+                reply_cors(msg, status_codes::OK);
+            }).wait();
+        });
 
-        // When IDE exits, stop server
-        g_keep_running = false;
-        if (server_thread.joinable()) {
-            server_thread.join();
+        // 3. Set_Red_LED
+        auto red_rest = rest::make_endpoint("/api/services/Set_Red_LED");
+        red_rest.support(methods::POST, [](http_request msg) {
+            msg.extract_json().then([&msg](json::value body) {
+                int s = body.has_field(U("state")) ? body[U("state")].as_integer() : 1;
+                service_set_red_led(s);
+                reply_cors(msg, status_codes::OK);
+            }).wait();
+        });
+
+        // 4. Set_Yellow_LED
+        auto yellow_rest = rest::make_endpoint("/api/services/Set_Yellow_LED");
+        yellow_rest.support(methods::POST, [](http_request msg) {
+            msg.extract_json().then([&msg](json::value body) {
+                int s = body.has_field(U("state")) ? body[U("state")].as_integer() : 1;
+                service_set_yellow_led(s);
+                reply_cors(msg, status_codes::OK);
+            }).wait();
+        });
+
+        // 5. Set_Green_LED
+        auto green_rest = rest::make_endpoint("/api/services/Set_Green_LED");
+        green_rest.support(methods::POST, [](http_request msg) {
+            msg.extract_json().then([&msg](json::value body) {
+                int s = body.has_field(U("state")) ? body[U("state")].as_integer() : 1;
+                service_set_green_led(s);
+                reply_cors(msg, status_codes::OK);
+            }).wait();
+        });
+
+        // 6. Turn_Off_LEDs
+        auto off_rest = rest::make_endpoint("/api/services/Turn_Off_LEDs");
+        off_rest.support(methods::POST, [](http_request msg) {
+            service_turn_off_leds();
+            reply_cors(msg, status_codes::OK);
+        });
+
+        // Start listening
+        services_rest.open().wait();
+        dist_rest.open().wait();
+        leds_rest.open().wait();
+        red_rest.open().wait();
+        yellow_rest.open().wait();
+        green_rest.open().wait();
+        off_rest.open().wait();
+
+        std::cout << "[Step 5] REST microservices listening on port 8080 (cpprestsdk ready)\n";
+
+        while (g_keep_running) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
+
+        services_rest.close().wait();
+        dist_rest.close().wait();
+        leds_rest.close().wait();
+        red_rest.close().wait();
+        yellow_rest.close().wait();
+        green_rest.close().wait();
+        off_rest.close().wait();
     }
 
     service_turn_off_leds();
-    std::cout << "\n[INFO] Clean exit.\n";
+    std::cout << "[INFO] Clean exit.\n";
     return 0;
 }
