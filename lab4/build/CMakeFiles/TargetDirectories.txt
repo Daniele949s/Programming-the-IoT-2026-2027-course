@@ -1,0 +1,3 @@
+/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab4/build/CMakeFiles/sensor.dir
+/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab4/build/CMakeFiles/edit_cache.dir
+/home/daniele949/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab4/build/CMakeFiles/rebuild_cache.dir
