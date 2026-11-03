@@ -12,22 +12,25 @@
 // ============================================================================
 // HARDWARE CONFIGURATION (BCM GPIO Numbering)
 // ============================================================================
+// Ultrasonic Sensor HC-SR04
 constexpr int PIN_TRIG        = 5;   // GPIO 5  (Pin 29) - Ultrasonic Trigger
 constexpr int PIN_ECHO        = 6;   // GPIO 6  (Pin 31) - Ultrasonic Echo
+
+// 3 Discrete LEDs (Red, Yellow, Green)
 constexpr int PIN_LED_RED     = 21;  // GPIO 21 (Pin 40) - Red LED
 constexpr int PIN_LED_YELLOW  = 20;  // GPIO 20 (Pin 38) - Yellow LED
 constexpr int PIN_LED_GREEN   = 16;  // GPIO 16 (Pin 36) - Green LED
 
-// false = Common Cathode (GND), true = Common Anode (3.3V)
-constexpr bool COMMON_ANODE = false;
+// Positive logic: HIGH = ON, LOW = OFF (Common Cathode with 220 Ohm pull-down)
+constexpr bool COMMON_ANODE   = false;
 
-// Global sensor instance
+// Global sensor instance & termination flag
 static UltrasonicSensor g_sensor(PIN_TRIG, PIN_ECHO);
 static std::atomic<bool> g_keep_running(true);
 
 // ============================================================================
 // PART 1 - STEP 2: PHYSICAL SERVICES IMPLEMENTED AS INDEPENDENT FUNCTIONS
-// These functions are decoupled; they do not contain orchestration logic.
+// These functions are decoupled; orchestration happens via REST API.
 // ============================================================================
 
 /**
@@ -58,9 +61,9 @@ void service_set_leds(int red, int yellow, int green) {
     }
 }
 
-// Backward compatibility alias for earlier code
+// Backward compatibility alias
 void service_set_led_color(int r, int g, int b) {
-    service_set_leds(r, b, g); // In earlier code, 3rd parameter mapped to yellow
+    service_set_leds(r, b, g);
 }
 
 /**
@@ -130,26 +133,32 @@ bool init_hardware() {
 int main(int argc, char* argv[]) {
     std::signal(SIGINT, signal_handler);
 
-    std::cout << "====================================================\n";
-    std::cout << "  Lab 4 - Part One: IoT Physical Services (RPi)    \n";
-    std::cout << "  Setup: 3 LEDs (Red, Yellow, Green) + Ultrasonic  \n";
-    std::cout << "====================================================\n";
-    std::cout << "Exported Microservices for Edge Layer:\n";
-    std::cout << "  1. (RPi_1, Read_Distance,  0, none)\n";
-    std::cout << "  2. (RPi_1, Set_LEDs,       3, red_yellow_green)\n";
-    std::cout << "  3. (RPi_1, Set_Red_LED,    1, state)\n";
-    std::cout << "  4. (RPi_1, Set_Yellow_LED, 1, state)\n";
-    std::cout << "  5. (RPi_1, Set_Green_LED,  1, state)\n";
-    std::cout << "  6. (RPi_1, Turn_Off_LEDs,  0, none)\n";
-    std::cout << "====================================================\n\n";
+    std::cout << "======================================================================\n";
+    std::cout << "  Lab 4 - Part One: IoT Physical Services (RPi)                      \n";
+    std::cout << "  Setup: 3 Discrete LEDs (Red=21, Yellow=20, Green=16) + HC-SR04     \n";
+    std::cout << "======================================================================\n\n";
 
     if (!init_hardware()) {
         return 1;
     }
 
-    // MODE 1: Standalone Hardware Test (if --test passed)
+    // STEP 3: Display Service Vectors
+    print_service_vectors("RPi_1");
+
+    // Bundle callbacks for HTTP service endpoints
+    RPiServices services;
+    services.read_distance = service_read_distance;
+    services.set_leds      = service_set_leds;
+    services.set_red       = service_set_red_led;
+    services.set_yellow    = service_set_yellow_led;
+    services.set_green     = service_set_green_led;
+    services.turn_off_all  = service_turn_off_leds;
+
+    // ------------------------------------------------------------------------
+    // MODE 1: Standalone Hardware Test (--test)
+    // ------------------------------------------------------------------------
     if (argc > 1 && std::string(argv[1]) == "--test") {
-        std::cout << "[LOCAL TEST] Testing individual LEDs...\n";
+        std::cout << "\n[LOCAL TEST] Testing individual LEDs...\n";
         std::cout << "  -> RED ON\n";
         service_set_leds(1, 0, 0);
         std::this_thread::sleep_for(std::chrono::milliseconds(800));
@@ -168,11 +177,11 @@ int main(int argc, char* argv[]) {
         std::cout << "\n[LOCAL TEST] Continuous distance reading (Ctrl+C to stop):\n";
         while (g_keep_running) {
             float distance = service_read_distance();
-            if (distance < 5.0f && distance > 0.0f) {
+            if (distance < 10.0f && distance > 0.0f) {
                 service_set_leds(1, 0, 0); // RED
-            } else if (distance >= 5.0f && distance < 10.0f) {
+            } else if (distance >= 10.0f && distance < 20.0f) {
                 service_set_leds(0, 1, 0); // YELLOW
-            } else if (distance >= 10.0f) {
+            } else if (distance >= 20.0f) {
                 service_set_leds(0, 0, 1); // GREEN
             }
 
@@ -184,26 +193,47 @@ int main(int argc, char* argv[]) {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
     }
-    // MODE 2: Edge Network Microservice Server (Steps 3 & 5)
+    // ------------------------------------------------------------------------
+    // MODE 2: Headless Server Mode (--server [edge_ip] [edge_port])
+    // ------------------------------------------------------------------------
+    else if (argc > 1 && std::string(argv[1]) == "--server") {
+        std::string edge_ip = (argc > 2) ? argv[2] : "127.0.0.1";
+        int edge_port = (argc > 3) ? std::stoi(argv[3]) : 5001;
+        int rpi_port = 8080;
+
+        // Step 3: Register service vectors with Edge device
+        register_services_with_edge(edge_ip, edge_port, "RPi_1", rpi_port);
+
+        // Step 5: Run HTTP REST server (blocking)
+        run_rpi_http_server(rpi_port, g_keep_running, services);
+    }
+    // ------------------------------------------------------------------------
+    // MODE 3: DEFAULT MODE (REST Server in background + Step 4 Trivial CLI IDE)
+    // ------------------------------------------------------------------------
     else {
         std::string edge_ip = (argc > 1) ? argv[1] : "127.0.0.1";
         int edge_port = (argc > 2) ? std::stoi(argv[2]) : 5001;
         int rpi_port = 8080;
 
-        // Step 3: Register service vectors with the Edge device
+        // Step 3: Register service vectors with Edge device
         register_services_with_edge(edge_ip, edge_port, "RPi_1", rpi_port);
 
-        // Bundle callbacks for HTTP service endpoints
-        RPiServices services;
-        services.read_distance = service_read_distance;
-        services.set_leds       = service_set_leds;
-        services.set_red       = service_set_red_led;
-        services.set_yellow    = service_set_yellow_led;
-        services.set_green     = service_set_green_led;
-        services.turn_off_all  = service_turn_off_leds;
+        // Launch REST Server in a background thread
+        std::thread server_thread([&]() {
+            run_rpi_http_server(rpi_port, g_keep_running, services);
+        });
 
-        // Step 5: Start HTTP server to receive and execute Edge Mini-IDE commands
-        run_rpi_http_server(rpi_port, g_keep_running, services);
+        // Give server 100ms to bind
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+        // Step 4: Run Trivial CLI IDE in the foreground
+        run_cli_ide("127.0.0.1", rpi_port, &g_keep_running);
+
+        // When IDE exits, stop server
+        g_keep_running = false;
+        if (server_thread.joinable()) {
+            server_thread.join();
+        }
     }
 
     service_turn_off_leds();
