@@ -12,9 +12,9 @@
 // ============================================================================
 constexpr int PIN_TRIG      = 5;  // GPIO 5 (Pin fisico 29) - Sensore Ultrasuoni
 constexpr int PIN_ECHO      = 6;  // GPIO 6 (Pin fisico 31) - Sensore Ultrasuoni
-constexpr int PIN_LED_RED   = 17; // GPIO 17 (Pin fisico 11) - Canale Rosso RGB
-constexpr int PIN_LED_GREEN = 18; // GPIO 18 (Pin fisico 12) - Canale Verde RGB
-constexpr int PIN_LED_BLUE  = 27; // GPIO 27 (Pin fisico 13) - Canale Blu RGB
+constexpr int PIN_LED_RED   = 21; // GPIO 17 (Pin fisico 11) - Canale Rosso RGB
+constexpr int PIN_LED_GREEN = 16; // GPIO 18 (Pin fisico 12) - Canale Verde RGB
+constexpr int PIN_LED_YELLOW  = 20; // GPIO 27 (Pin fisico 13) - Canale Blu RGB
 
 // false = Catodo comune (GND), true = Anodo comune (3.3V)
 constexpr bool COMMON_ANODE = false;
@@ -40,25 +40,16 @@ float service_read_distance() {
     return g_sensor.get_distance_cm();
 }
 
-/**
- * @brief SERVIZIO 2 (Attuatore): Imposta lo stato del LED RGB.
- * 
- * Vettore del servizio riportato all'Edge:
- * (RPi_1, Set_LED_Color, 3, r_g_b)
- * 
- * @param r Livello del canale Rosso (1 = acceso, 0 = spento)
- * @param g Livello del canale Verde (1 = acceso, 0 = spento)
- * @param b Livello del canale Blu   (1 = acceso, 0 = spento)
- */
+
 void service_set_led_color(int r, int g, int b) {
     if (COMMON_ANODE) {
         digitalWrite(PIN_LED_RED,   (r > 0) ? LOW : HIGH);
         digitalWrite(PIN_LED_GREEN, (g > 0) ? LOW : HIGH);
-        digitalWrite(PIN_LED_BLUE,  (b > 0) ? LOW : HIGH);
+        digitalWrite(PIN_LED_YELLOW,  (b > 0) ? LOW : HIGH);
     } else {
         digitalWrite(PIN_LED_RED,   (r > 0) ? HIGH : LOW);
         digitalWrite(PIN_LED_GREEN, (g > 0) ? HIGH : LOW);
-        digitalWrite(PIN_LED_BLUE,  (b > 0) ? HIGH : LOW);
+        digitalWrite(PIN_LED_YELLOW,  (b > 0) ? HIGH : LOW);
     }
 }
 
@@ -90,7 +81,7 @@ bool init_hardware() {
     // Inizializza pin GPIO del LED RGB
     pinMode(PIN_LED_RED, OUTPUT);
     pinMode(PIN_LED_GREEN, OUTPUT);
-    pinMode(PIN_LED_BLUE, OUTPUT);
+    pinMode(PIN_LED_YELLOW, OUTPUT);
     service_turn_off_led();
 
     return true;
@@ -128,7 +119,7 @@ int main(int argc, char* argv[]) {
     service_set_led_color(0, 1, 0);
     std::this_thread::sleep_for(std::chrono::milliseconds(800));
 
-    std::cout << "  -> Accensione BLU (0, 0, 1)\n";
+    std::cout << "  -> Accensione GIALLO (0, 0, 1)\n";
     service_set_led_color(0, 0, 1);
     std::this_thread::sleep_for(std::chrono::milliseconds(800));
 
@@ -142,6 +133,15 @@ int main(int argc, char* argv[]) {
     while (g_keep_running) {
         // Invocazione isolata del solo servizio di lettura
         float distance = service_read_distance();
+        if (distance<5){
+            service_set_led_color(1,0,0);
+        }
+        else if(distance>=5 && distance<10){
+            service_set_led_color(0,0,1);
+        }
+        else if(distance>=10){
+            service_set_led_color(0,1,0);
+        }
 
         if (distance > 0.0f) {
             std::cout << "\r[SERVICE CALL] service_read_distance() = " 
