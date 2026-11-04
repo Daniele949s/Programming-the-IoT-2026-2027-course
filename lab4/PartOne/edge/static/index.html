@@ -16,9 +16,9 @@
             <table id="services-table">
                 <thead>
                     <tr>
-                        <th>RPi ID</th>
+                        <th>RPi_ID</th>
                         <th>Service Name</th>
-                        <th>Inputs Count</th>
+                        <th>Number of Inputs</th>
                         <th>Parameters</th>
                     </tr>
                 </thead>
@@ -31,18 +31,18 @@
         <!-- IDE -->
         <div class="section">
             <h2>Mini-IDE</h2>
-            <p>Compose an IoT application using Order-based (RUN/THEN) or Condition-based (IF/DO) relationships:</p>
+            <p>Compose your own IoT application using services listed above:</p>
             <textarea id="code-editor" rows="3">IF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)</textarea>
             <div class="controls">
                 <button id="btn-run">Run Once</button>
-                <button id="btn-loop">Start Loop (500ms)</button>
+                <button id="btn-loop">Start Loop</button>
                 <button id="btn-stop">Turn Off LEDs</button>
             </div>
         </div>
 
         <!-- Rule Examples -->
         <div class="section">
-            <h2>Rule Examples (Pseudo-Language)</h2>
+            <h2>Rule Examples</h2>
             <div class="example-item">
                 <div>
                     <b>Condition-Based</b><br>
