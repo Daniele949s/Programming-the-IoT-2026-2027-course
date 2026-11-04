@@ -101,7 +101,7 @@ void register_with_edge(const std::string& edge_ip, int edge_port, int rpi_port 
 
         client.request(methods::POST, U("/api/register"), payload).then([](http_response resp) {
             if (resp.status_code() == status_codes::OK) {
-                std::cout << "Service vectors registered successfully on Edge!\n";
+                std::cout << "Service vectors registered successfully on Edge node\n";
             }
         }).wait();
     } catch (const std::exception& e) {
