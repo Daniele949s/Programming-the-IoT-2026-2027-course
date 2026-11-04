@@ -1,1 +1,0 @@
-/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/sensor.dir/link.d CMakeFiles/sensor.dir/main.cpp.o CMakeFiles/sensor.dir/ultrasonic.cpp.o -o sensor  -lwiringPi
