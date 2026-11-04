@@ -90,12 +90,12 @@ void register_with_edge(const std::string& edge_ip, int edge_port, int rpi_port 
 
         //populating vectors
         json::value services_arr = json::value::array(6);
-        services_arr[0] = make_vector("Read_Distance", 0, "none");
-        services_arr[1] = make_vector("Set_LEDs",      3, "red, yellow, green");
-        services_arr[2] = make_vector("Set_Red_LED",   1, "state");
-        services_arr[3] = make_vector("Set_Yellow_LED",1, "state");
-        services_arr[4] = make_vector("Set_Green_LED", 1, "state");
-        services_arr[5] = make_vector("Turn_Off_LEDs", 0, "none");
+        services_arr[0] = make_vector("Read_Distance", 0, "None");
+        services_arr[1] = make_vector("Set_LEDs",      3, "Red {0,1}, Yellow {0,1}, Green {0,1}");
+        services_arr[2] = make_vector("Set_Red_LED",   1, "State {0,1}");
+        services_arr[3] = make_vector("Set_Yellow_LED",1, "State {0,1}");
+        services_arr[4] = make_vector("Set_Green_LED", 1, "State {0,1}");
+        services_arr[5] = make_vector("Turn_Off_LEDs", 0, "None");
 
         payload[U("services")] = services_arr;
 

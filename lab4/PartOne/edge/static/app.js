@@ -69,7 +69,7 @@ function toggleLoop() {
     if (loopTimer) {
         clearInterval(loopTimer);
         loopTimer = null;
-        btn.textContent = 'Start Loop (500ms)';
+        btn.textContent = 'Start Loop';
     } else {
         loopTimer = setInterval(runCode, 500);
         btn.textContent = 'Stop Loop';
@@ -81,7 +81,7 @@ function turnOffLeds() {
     if (loopTimer) {
         clearInterval(loopTimer);
         loopTimer = null;
-        document.getElementById('btn-loop').textContent = 'Start Loop (500ms)';
+        document.getElementById('btn-loop').textContent = 'Start Loop';
     }
     fetch('/api/execute', {
         method: 'POST',
