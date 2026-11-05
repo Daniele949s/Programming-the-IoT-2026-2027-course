@@ -11,6 +11,7 @@
 #include <cpprest/json.h>
 
 #include "ultrasonic.hpp"
+#include "semaphore.hpp"
 #include "rest.hpp"
 
 using namespace web;
