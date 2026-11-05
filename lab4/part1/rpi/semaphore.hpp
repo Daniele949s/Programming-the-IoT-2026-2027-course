@@ -13,8 +13,8 @@ public:
 
     void set_leds(int red, int yellow, int green);
 
-    void set_red_leds(int state);
-    void set_yellow_leds(int state);
+    void set_red_led(int state);
+    void set_yellow_led(int state);
     void set_green_led(int state);
 
 private:

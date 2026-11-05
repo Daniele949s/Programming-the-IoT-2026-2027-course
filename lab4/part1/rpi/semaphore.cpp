@@ -9,13 +9,15 @@
 
 SemaphoreActuator::SemaphoreActuator(int red_pin, int yellow_pin, int green_pin)
     : m_red_pin(red_pin),
-      m_green_pin(green_pin),
-      m_yellow_pin(yellow_pin)
+      m_yellow_pin(yellow_pin),
+      m_green_pin(green_pin)      
 {
 }
 
 SemaphoreActuator::~SemaphoreActuator() {
     digitalWrite(m_red_pin, LOW);
+    digitalWrite(m_green_pin, LOW);
+    digitalWrite(m_yellow_pin, LOW);
 }
 
 bool SemaphoreActuator::init() {
@@ -36,7 +38,7 @@ bool SemaphoreActuator::init() {
 void SemaphoreActuator::set_leds(int red, int yellow, int green){
     digitalWrite(m_red_pin,    (red > 0) ? HIGH : LOW);
     digitalWrite(m_yellow_pin, (yellow > 0) ? HIGH : LOW);
-    digitalWrite(m_red_pin,  (green > 0) ? HIGH : LOW);
+    digitalWrite(m_green_pin,  (green > 0) ? HIGH : LOW);
 }
 
 void SemaphoreActuator::set_red_led(int state){
