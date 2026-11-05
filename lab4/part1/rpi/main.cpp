@@ -22,33 +22,32 @@ constexpr int PIN_LED_RED     = 21;  // GPIO 21 - Red LED
 constexpr int PIN_LED_YELLOW  = 20;  // GPIO 20 - Yellow LED
 constexpr int PIN_LED_GREEN   = 16;  // GPIO 16 - Green LED
 
-static UltrasonicSensor g_sensor(PIN_TRIG, PIN_ECHO);
-static std::atomic<bool> g_keep_running(true);
+static UltrasonicSensor sensor(PIN_TRIG, PIN_ECHO);
+static SemaphoreActuator actuator(PIN_LED_RED, PIN_LED_YELLOW, PIN_LED_GREEN);
+static std::atomic<bool> keep_running(true);
 
 float service_read_distance() {
-    return g_sensor.get_distance_cm();
+    return sensor.get_distance_cm();
 }
 
 void service_set_leds(int red, int yellow, int green) {
-    digitalWrite(PIN_LED_RED,    (red > 0) ? HIGH : LOW);
-    digitalWrite(PIN_LED_YELLOW, (yellow > 0) ? HIGH : LOW);
-    digitalWrite(PIN_LED_GREEN,  (green > 0) ? HIGH : LOW);
+    actuator.set_leds(red, yellow, green);
 }
 
 void service_set_red_led(int state) {
-    digitalWrite(PIN_LED_RED, (state > 0 ? HIGH : LOW));
+    actuator.set_red_led(state);
 }
 
 void service_set_yellow_led(int state) {
-    digitalWrite(PIN_LED_YELLOW, (state > 0 ? HIGH : LOW));
+    actuator.set_yellow_led(state);
 }
 
 void service_set_green_led(int state) {
-    digitalWrite(PIN_LED_GREEN, (state > 0 ? HIGH : LOW));
+    actuator.set_green_led(state);
 }
 
 void service_turn_off_leds() {
-    service_set_leds(0, 0, 0);
+    actuator.set_leds(0, 0, 0);
 }
 
 // Header configuration for HTTP communication
@@ -112,21 +111,23 @@ void register_with_edge(const std::string& edge_ip, int edge_port, int rpi_port 
 
 void signal_handler(int signum) {
     (void)signum;
-    g_keep_running = false;
+    keep_running = false;
     service_turn_off_leds();
     std::cout << "\n[INFO] Stopping services..." << std::endl;
 }
 
 bool init_hardware() {
     wiringPiSetupGpio();
-    if (!g_sensor.init()) {
-        std::cerr << "[ERROR] Ultrasonic sensor initialization failed!" << std::endl;
+    if (!sensor.init()) {
+        std::cerr << "[ERROR] Ultrasonic sensor initialization failed" << std::endl;
         return false;
     }
 
-    pinMode(PIN_LED_RED, OUTPUT);
-    pinMode(PIN_LED_YELLOW, OUTPUT);
-    pinMode(PIN_LED_GREEN, OUTPUT);
+    if(!actuator.init()) {
+        std::cerr << "[ERROR] Semaphore actuator initialization failed" << std::endl;
+        return false;
+    }
+
     service_turn_off_leds();
 
     return true;
@@ -157,7 +158,7 @@ int main(int argc, char* argv[]) {
         service_turn_off_leds();
 
         std::cout << "\n[LOCAL TEST] Continuous distance reading:\n";
-        while (g_keep_running) {
+        while (keep_running) {
             float distance = service_read_distance();
             if (distance < 5.0f && distance > 0.0f) {
                 service_set_leds(1, 0, 0);
@@ -165,15 +166,14 @@ int main(int argc, char* argv[]) {
                 service_set_leds(0, 1, 0);
             } else if (distance >= 10.0f) {
                 service_set_leds(0, 0, 1);
-            }
-            else if(distance <0.0f){
+            } else if(distance <0.0f){
                 service_set_leds(1,1,1);
             }
             std::cout << "\r[TEST] Distance: " << distance << " cm    " << std::flush;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
     }
-    // MODE 2: Remote controlling from edge node
+    // MODE 2: Remote controlling from dashboard running edge node
     else {
         std::string edge_ip = (argc > 1) ? argv[1] : "127.0.0.1";
         int edge_port = (argc > 2) ? std::stoi(argv[2]) : 5001;
@@ -270,7 +270,7 @@ int main(int argc, char* argv[]) {
 
         std::cout << "REST microservices listening on port 8080\n";
 
-        while (g_keep_running) {
+        while (keep_running) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
 
