@@ -3,7 +3,7 @@ CXXFLAGS = -Wall -Wextra -O2 -std=c++14
 LIBS = -lcpprest -lwiringPi -lboost_system -lssl -lcrypto -lpthread
 
 TARGET = sensor
-OBJS = main.o ultrasonic.o
+OBJS = main.o ultrasonic.o semaphore.o
 
 all: $(TARGET)
 

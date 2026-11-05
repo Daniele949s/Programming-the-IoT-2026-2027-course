@@ -19,7 +19,7 @@ UltrasonicSensor::~UltrasonicSensor() {
 
 bool UltrasonicSensor::init() {
     if (wiringPiSetupGpio() == -1) {
-        std::cerr << "[UltrasonicSensor] Error: init wiringPi failed!" << std::endl;
+        std::cerr << "[UltrasonicSensor] Error: init wiringPi failed" << std::endl;
         return false;
     }
 
