@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lab 4 - Web Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Lab 4: Smart Space Dashboard</h1>
+        
+        <!-- Available Services -->
+        <div class="section">
+            <h2>Available Services</h2>
+            <table id="services-table">
+                <thead>
+                    <tr>
+                        <th>RPi_ID</th>
+                        <th>Service Name</th>
+                        <th>Number of Inputs</th>
+                        <th>Parameters</th>
+                    </tr>
+                </thead>
+                <tbody id="services-body">
+                    <tr><td colspan="4">Loading services...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- IDE -->
+        <div class="section">
+            <h2>Mini-IDE</h2>
+            <p>Compose your own IoT application using services listed above:</p>
+            <textarea id="code-editor" rows="3">IF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)</textarea>
+            <div class="controls">
+                <button id="btn-run">Run Once</button>
+                <button id="btn-loop">Start Loop</button>
+                <button id="btn-stop">Turn Off LEDs</button>
+            </div>
+        </div>
+
+        <!-- Rule Examples -->
+        <div class="section">
+            <h2>Rule Examples</h2>
+            <div class="example-item">
+                <div>
+                    <b>Condition-Based</b><br>
+                    <code>IF RPi_1.Read_Distance() &lt; 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)</code>
+                </div>
+                <button type="button" class="btn-sm" onclick="loadExample('IF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)')">Load</button>
+            </div>
+            <div class="example-item">
+                <div>
+                    <b>Order-Based</b><br>
+                    <code>RUN RPi_1.Turn_Off_LEDs() THEN RPi_1.Set_Green_LED(1)</code>
+                </div>
+                <button type="button" class="btn-sm" onclick="loadExample('RUN RPi_1.Turn_Off_LEDs() THEN RPi_1.Set_Green_LED(1)')">Load</button>
+            </div>
+            <div class="example-item">
+                <div>
+                    <b>Direct Service Call</b><br>
+                    <code>CALL RPi_1.Set_Yellow_LED(1)</code>
+                </div>
+                <button type="button" class="btn-sm" onclick="loadExample('CALL RPi_1.Set_Yellow_LED(1)')">Load</button>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div class="section">
+            <h2>Results</h2>
+            <div class="results-box">
+                <p><strong>Distance:</strong> <span id="dist-display">--</span> cm</p>
+                <p><strong>LEDs State:</strong> <span id="led-display">ALL OFF</span></p>
+            </div>
+            <h3>Execution Logs</h3>
+            <pre id="log-output">Dashboard ready. Waiting for execution...</pre>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background-color: #f7f9fa;
+    color: #333;
+}
+
+.container {
+    max-width: 760px;
+    margin: 0 auto;
+    background: #fff;
+    padding: 20px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+h1 {
+    font-size: 20px;
+    color: #0056b3;
+    margin: 0 0 4px 0;
+}
+
+.subtitle {
+    font-size: 12px;
+    color: #666;
+    margin: 0 0 16px 0;
+}
+
+h2 {
+    font-size: 15px;
+    margin: 16px 0 8px 0;
+    color: #333;
+}
+
+h3 {
+    font-size: 13px;
+    margin: 12px 0 4px 0;
+}
+
+.section {
+    margin-bottom: 16px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 14px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    border: 1px solid #ccc;
+    padding: 6px 10px;
+    text-align: left;
+    font-size: 13px;
+}
+
+th {
+    background-color: #eaeaea;
+}
+
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: monospace;
+    font-size: 13px;
+    padding: 6px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+}
+
+.controls {
+    margin-top: 8px;
+}
+
+button {
+    background-color: #0056b3;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    font-size: 13px;
+    border-radius: 3px;
+    cursor: pointer;
+    margin-right: 6px;
+}
+
+button:hover { background-color: #003d80; }
+
+button#btn-stop { background-color: #c0392b; }
+button#btn-stop:hover { background-color: #962d22; }
+
+.example-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #fafafa;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    font-size: 13px;
+}
+
+.example-item code {
+    font-family: monospace;
+    color: #0056b3;
+    font-size: 12px;
+}
+
+button.btn-sm {
+    background-color: #6c757d;
+    padding: 4px 8px;
+    font-size: 11px;
+    margin: 0;
+}
+
+button.btn-sm:hover {
+    background-color: #545b62;
+}
+
+.results-box {
+    background-color: #eef3f7;
+    border-left: 4px solid #0056b3;
+    padding: 8px 12px;
+    font-size: 14px;
+}
+
+.results-box p {
+    margin: 4px 0;
+}
+
+pre {
+    background: #222;
+    color: #ffffff;
+    padding: 8px 10px;
+    border-radius: 3px;
+    font-family: monospace;
+    font-size: 12px;
+    max-height: 120px;
+    overflow-y: auto;
+    margin: 0;
+}
