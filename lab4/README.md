@@ -1,204 +1,250 @@
 # Lab 4 – Building Microservices for your Smart Space
-**Course**: B8019 - Programming the Internet of Things (Fall 2026)  
-**Institution**: University of Bologna (UniBo)  
-**Instructors**: Prof. Sumi Helal, Junjie Li (`lijunjie@ufl.edu`)  
-**Group Name**: FDFGROUP  
-**Group Members & Effort Distribution**:
-- **Daniele** (Physical Layer & Atlas Middleware): progettazione e cablaggio del circuito hardware (sensore HC-SR04, resistenze e 3 LED discreti in logica positiva), sviluppo dei driver e microservizi C++ su Raspberry Pi (`part1/rpi`), integrazione e compilazione di Atlas Thing Middleware con il descrittore IoT-DDL, sviluppo del ciclo di monitoraggio continuo in `demo_app.py`. (Effort: 50%)
-- **Filippo** (Edge Layer & Web Dashboard): progettazione del server Edge in Python (`server.py`), interfaccia Web HTML5/CSS3/JavaScript con Mini-IDE grafico per la composizione di regole, gestione dell'engine di orchestrazione REST API, stesura del descrittore IoT-DDL XML per Atlas. (Effort: 50%)
+**FDFgroup** - Filippo Del Duca, Filippo Gallinella, Daniele Maccagnan  
+
 
 ---
 
-## 1. Project Overview & Scenario (Part One - Step 1)
+## 1. Overview & Virtual Smart Space (VSS) Architecture
 
-Il progetto implementa un **Virtual Smart Space (VSS)** multilivello per il monitoraggio e la sicurezza di prossimità (es. *Smart Parking Assistant* / *Collision Prevention System*). 
+The **Virtual Smart Space (VSS)** developed and used for this project involve mainly two layers:
+2. **Edge Layer (Laptop)**: Local service discovery registry and a web-based dashboard with a Mini-IDE.
+3. **Physical Layer (Raspberry Pi — `RPi_1`)**: Sensor and actuator microservices implemented directly in C++ running directly on hardware.
 
-Il sistema si compone di:
-1. **IoT Things (Raspberry Pi 4)**: ospita il sensore a ultrasuoni e il pannello attuatore luminoso a 3 LED, esponendo le funzionalità fisiche come microservizi indipendenti.
-2. **Edge Layer (Laptop / Edge Node)**: interroga i dispositivi, memorizza il catalogo dei servizi (*Service Vectors*), fornisce una dashboard web e include un Mini-IDE per la composizione di applicazioni IoT basate sulle relazioni tra servizi.
+### Edge Layer
+- Web Dasboard & Mini-IDE (HTML/CSS/Javasctipt) on http://localhost:5001
+- Service Discovery Registry: Vector of tuple that describes microservices offered by the Physical Layer (RPi)
+- Rule Translation (Order-based & Condition-based)
 
----
+Communicate with the Phisycal Layer with HTTP REST
 
-## 2. Hardware Architecture & Pinout (Part One - Step 2)
+### Physical Layer
+- Part One - Microservices via REST API: port 8080 endpoints (Ultrasonic sensor + Traffic Light actuator made by 3 different LEDs)
 
-Tutti i componenti fisici sono cablati direttamente sui pin GPIO (numerazione BCM) del Raspberry Pi.
+- Part Two - Atlas Middleware: port 6686 TCP Socket for service call, microservice compilation driven by IoT-DDL definition (XML format)
 
-```
-                           +---------------------------+
-                           |   Raspberry Pi 4 (RPi_1)  |
-                           +---------------------------+
-                             |     |     |     |     |
-              GPIO 5 (Pin 29)+     |     |     |     +GPIO 21 (Pin 40) ---> [220 Ω] ---> LED Red
-                             |     |     |     |
-              GPIO 6 (Pin 31)+     |     |     +------+GPIO 20 (Pin 38) ---> [220 Ω] ---> LED Yellow
-                             |     |     |     
-                             |     |     +------------+GPIO 16 (Pin 36) ---> [220 Ω] ---> LED Green
-                             |     |
-                            [HC-SR04]                [All LED Cathodes connected to GND]
-                            Trig  Echo
-```
-
-### HC-SR04 Ultrasonic Sensor
-| Pin Sensore | Funzione | Pin Raspberry Pi (BCM) | Pin Fisico |
-|---|---|---|---|
-| **VCC** | Alimentazione 5V | **5V Power** | Pin 2 o 4 |
-| **Trig** | Impulso di Trigger (10 µs) | **GPIO 5** | Pin 29 |
-| **Echo** | Segnale di ritorno Time of Flight | **GPIO 6** *(con pull-down software attivo)* | Pin 31 |
-| **GND** | Riferimento massa | **GND** | Pin 6 |
-
-### 3 Discrete LEDs (Positive Logic, Common Cathode con Pull-Down da 220 Ω)
-| LED | Funzione / Livello | Pin Raspberry Pi (BCM) | Pin Fisico | Logica |
-|---|---|---|---|---|
-| **Rosso (Red)** | Allarme Prossimità (< 5 cm) | **GPIO 21** | Pin 40 | `HIGH` = ON, `LOW` = OFF |
-| **Giallo (Yellow)** | Attenzione (5 – 10 cm) | **GPIO 20** | Pin 38 | `HIGH` = ON, `LOW` = OFF |
-| **Verde (Green)** | Spazio Libero (≥ 10 cm) | **GPIO 16** | Pin 36 | `HIGH` = ON, `LOW` = OFF |
+### Supported Service Relationships
+Services are composed using two fundamental relationships:
+1. **Order-Based Relationships**: *Service B runs only after Service A runs successfully to completion.*  
+   $$\text{RUN } \text{Service}_A \text{ THEN } \text{Service}_B$$
+2. **Condition-Based Relationships**: *Service B runs conditionally based on a specific return value from Service A.*  
+   $$\text{IF } \text{Condition}(\text{Service}_A) \text{ DO } \text{Service}_B \text{ [ELSE DO } \text{Service}_C\text{]}$$
 
 ---
 
-## 3. Part One — Connecting Multiple Services to Build an IoT Application
+## 2. Repository Structure
 
-### Step 2: Implementazione C/C++ dei Microservizi Fisici
-Nel rispetto dei requisiti del lab (*"C/C++ coding – no Python allowed in this assignment"* per il Physical Layer), i microservizi sono implementati come funzioni C++ C++14 indipendenti prive di orchestrazione interna:
-- `float service_read_distance()`: effettua la misura acustica e restituisce la distanza in centimetri.
-- `void service_set_leds(int red, int yellow, int green)`: attua simultaneamente lo stato dei 3 LED.
-- `void service_set_red_led(int state)`, `service_set_yellow_led(int state)`, `service_set_green_led(int state)`: attuatori singoli.
-- `void service_turn_off_leds()`: resetta tutti i LED allo stato spento.
-
-### Step 3: Service Reporting e Registrazione all'Edge
-I servizi disponibili sull'RPi sono formalizzati secondo il vettore a 4 tuple:
-$$\text{Vector} = (\text{RPi\_identifier}, \text{service\_name}, \text{num\_inputs}, \text{input\_parameter\_names})$$
-
-All'avvio, l'RPi espone e annuncia:
-1. `(RPi_1, Read_Distance, 0, none)` — *Sensor* $\rightarrow$ `float (cm)`
-2. `(RPi_1, Set_LEDs, 3, red_yellow_green)` — *Actuator* $\rightarrow$ `void`
-3. `(RPi_1, Set_Red_LED, 1, state)` — *Actuator* $\rightarrow$ `void`
-4. `(RPi_1, Set_Yellow_LED, 1, state)` — *Actuator* $\rightarrow$ `void`
-5. `(RPi_1, Set_Green_LED, 1, state)` — *Actuator* $\rightarrow$ `void`
-6. `(RPi_1, Turn_Off_LEDs, 0, none)` — *Actuator* $\rightarrow$ `void`
-
-- **Registrazione automatica**: invio di un pacchetto `POST http://<edge_ip>:5001/api/register`.
-- **Discovery Endpoint**: `GET http://<rpi_ip>:8080/api/services` (JSON array).
-
-### Step 4: Trivial Programming Environment (Mini-IDE)
-Il Mini-IDE (disponibile sia come interfaccia web sull'Edge, sia come Trivial CLI IDE interattivo direttamente nel binario C++ `./sensor`) supporta le due relazioni richieste dalle specifiche:
-1. **Order-based Relationship** (`RUN Service_A THEN Service_B`):  
-   *Service B viene eseguito solo dopo che Service A si è concluso con successo.*  
-   *Esempio*: `RUN RPi_1.Read_Distance() THEN RPi_1.Set_LEDs(0, 1, 0)`
-2. **Condition-based Relationship** (`IF Service_A < soglia DO Service_B ELSE DO Service_C`):  
-   *Service B viene eseguito condizionatamente all'esito numerico restituito da Service A.*  
-   *Esempio*: `IF RPi_1.Read_Distance() < 10.0 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)`
-
-### Step 5 & Step 6: Esecuzione e Visualizzazione dei Risultati
-L'orchestrazione traduce le regole in chiamate REST API reali (`GET /api/services/Read_Distance`, `POST /api/services/Set_LEDs`), raccoglie le risposte e visualizza a schermo il feedback (distanza in cm, stato LED e log con timestamp).
-
----
-
-## 4. Part Two — Describe and Build your IoT Thing (Atlas Middleware)
-
-Nella seconda parte, l'RPi viene integrato con l'**Atlas Thing Architecture**:
-
-### Step 1: Specifiche IoT-DDL (`Atlas_IoTDDL_Secondo.xml`)
-Il descrittore XML formalizza l'identità del Thing e le sue entità interne:
-- **Thing**: `RPi_1` in Smart Space `VSS`.
-- **Entity 1 (`Sensor`)**: HC-SR04, con il microservizio `Read_Distance`.
-- **Entity 2 (`TrafficLightPanel`)**: pannello LED, con i microservizi `Boot_Diagnostics`, `Set_Red_LED`, `Set_Yellow_LED`, `Set_Green_LED`, `Turn_Off_LEDs`.
-- Il codice delle formule inserito nel DDL riutilizza la logica di basso livello `wiringPi` collaudata in Part One.
-
-### Step 2: Deployment Middleware Atlas
-- Il file XML viene posizionato in `ConfigurationFiles/Atlas_IoTDDL.xml`.
-- Atlas genera dinamicamente il codice C++ dei bundle e compila le librerie condivise (`libRead_Distance.so`, `libBoot_Diagnostics.so`, ecc.) tramite **CppMicroServices**.
-- Atlas annuncia i Tweet di identità in multicast UDP e si pone in ascolto TCP unicast su porta `6668`.
-
-### Step 3: Demo IoT Application (`demo_app.py`)
-Lo script Python implementa la "Demo IoT Application" richiesta:
-1. Connessione TCP unicast a porta `6668` tramite tweet JSON:
-   ```json
-   {
-     "Tweet Type": "Service call",
-     "Thing ID": "RPi_1",
-     "Space ID": "VSS",
-     "Service Name": "Read_Distance",
-     "Service Inputs": "()"
-   }
-   ```
-2. Sequenza di collaudo modulare completa:
-   - `Boot_Diagnostics()`: sequenza diagnostica visiva dei LED.
-   - `Turn_Off_LEDs()`: spegnimento di sicurezza.
-   - Test individuale di accensione/spegnimento per LED Rosso, Giallo e Verde.
-   - `Read_Distance()`: acquisizione telemetria.
-   - Logica reattiva *Condition-based*: se distanza < 15 cm attiva Allarme (Rosso), altrimenti Spazio Libero (Verde).
-   - **Ciclo di monitoraggio continuo**: loop in tempo reale con aggiornamento istantaneo del terminale (`\r[TEST] Distance: XX.X cm`) e commutazione dinamica delle soglie luminose fino alla pressione di `Ctrl+C`.
-
----
-
-## 5. Struttura dei File del Progetto
+The deliverables are organized into two primary components:
 
 ```text
-lab4/
-├── README.md                          # Questo documento riassuntivo
-├── part1/                             # PART ONE - Multi-service & REST Layer
-│   ├── rpi/                           # Codice Physical Layer su Raspberry Pi (C++14)
-│   │   ├── Makefile                   # Script di compilazione con -lwiringPi -lpthread
-│   │   ├── main.cpp                   # Hardware init, service vectors e CLI IDE
-│   │   ├── ultrasonic.hpp / .cpp      # Driver Time of Flight HC-SR04
-│   │   ├── rpi_server.hpp / .cpp      # REST HTTP Server (porta 8080) e Client
-│   │   └── README.md                  # Documentazione dettagliata del modulo RPi
-│   └── edge/                          # Codice Edge Layer (Laptop)
-│       ├── server.py                  # Server HTTP REST, Registry & Orchestrator (porta 5001)
-│       └── static/                    # Frontend Web Dashboard (HTML5, CSS3, app.js)
-└── Part_Two/                          # PART TWO - Atlas Thing Middleware
-    ├── Atlas_IoTDDL_Secondo.xml       # Descrittore IoT-DDL completo per Atlas Builder
-    ├── demo_app.py                    # Demo IoT Application con monitoraggio continuo
-    └── tutorialino_test.md            # Guida operativa ai comandi di test
+device_iot/
+├── README.md                      
+├── PartOne/                       # Part One: Microservices offered to the edge via HTTP REST
+│   ├── rpi/                       # Physical Layer (Raspberry Pi)
+│   │   ├── main.cpp               # Microservices orchestrator & REST server
+│   │   ├── ultrasonic.hpp         # Ultrasonic Sensor driver header
+│   │   ├── ultrasonic.cpp         # Ultrasonic Sensor driver implementation
+│   │   ├── semaphore.hpp          # Semaphore actuator (3-LED) header
+│   │   ├── semaphore.cpp          # Semaphore actuator implementation
+│   │   ├── rest.hpp               # REST endpoint factory
+|   |
+│   └── edge/                      # Edge Layer (Dashboard)
+│       ├── server.py              # Python HTTP server and rule interpreter
+│       └── static/
+│           ├── index.html         # Web dashboard & Mini-IDE interface
+│           ├── style.css          
+│           └── app.js             # Client-side API fetcher
+└── PartTwo/                       # Part Two: Atlas Middleware integration
+    ├── Atlas_IoTDDL.xml           # Atlas IoT-DDL XML specification
+    └── demo_app.py                # Python demo application that uses microservices via Atlas
 ```
 
 ---
 
-## 6. Istruzioni di Avvio e Demo
+## 3. Part One: Connecting Multiple Services to Build an IoT Application
 
-### Esecuzione Part One (Microservizi REST & Web Dashboard)
-
-1. **Avvio sul Raspberry Pi**:
-   ```bash
-   cd ~/Desktop/Unibo/Programming-the-IoT-2026-2027-course/lab4/part1/rpi
-   make clean && make
-   # Avvio del server REST con registrazione verso l'Edge:
-   ./sensor <IP_LAPTOP_EDGE> 5001
-   ```
-   *Nota*: l'RPi avvierà il server REST su porta `8080` e contestualmente renderà disponibile il Trivial CLI IDE nel terminale.
-
-2. **Avvio sul Laptop Edge**:
-   ```bash
-   cd lab4/part1/edge
-   python3 server.py 5001
-   ```
-3. Aprire il browser su `http://localhost:5001`:
-   - Vengono mostrati i vettori registrati dall'RPi.
-   - È possibile digitare regole nell'editor del Mini-IDE (`RUN ... THEN ...` oppure `IF ... DO ... ELSE DO ...`) ed eseguirle con feedback grafico immediato.
+### Step 1: Application Scenario
+We designed a **Smart Traffic Light & Proximity Warning System**:
+- An ultrasonic sensor detects the distance of approaching objects.
+- A 3-LED panel (Red, Yellow, Green) dynamically reflects the distance detected by the sensor:
+  - **Red LED active** ($d < 5\,\text{cm}$)
+  - **Yellow LED active** ($5\,\text{cm} \le d < 10\,\text{cm}$): Yellow LED active
+  - **Green LED active** ($d \ge 10\,\text{cm}$)
+  - **all LED active** ($d < 0\,\text{cm}$): Error/Out of range
 
 ---
 
-### Esecuzione Part Two (Atlas Thing Middleware)
+### Step 2: Physical Layer (Hardware Wiring & C++ Microservices)
 
-1. **Avvio del Middleware Atlas sul Raspberry Pi**:
-   ```bash
-   cd ~/Desktop/AtlasThingMiddleware_RPI-master
-   ./Atlas
-   ```
-   Atlas carica i microservizi compilati e conferma:
-   `Your Atlas thing is now ready to accept calls for the offered services ....`
+The physical layer is implemented in **C++** on the Raspberry Pi using `wiringPi` .
 
-2. **Avvio della Demo IoT Application**:
-   Dal laptop (o da un secondo terminale sul Pi):
-   ```bash
-   cd lab4/Part_Two
-   python3 demo_app.py <IP_DEL_RASPBERRY_PI>
-   ```
-   Lo script eseguirà l'intera suite di test diagnostici e poi entrerà nel ciclo di monitoraggio continuo in tempo reale. Per terminare il monitoraggio e spegnere i LED, premere `Ctrl+C`.
+#### Software Architecture
+The physical layer is modularized into three decoupled components:
+1. **`UltrasonicSensor`** (`ultrasonic.hpp` / `ultrasonic.cpp`): Encapsulates Time-of-Flight pulse generation, timing measurement, and safety timeouts.
+2. **`SemaphoreActuator`** (`semaphore.hpp` / `semaphore.cpp`): Encapsulates individual and aggregate control of the Red, Yellow, and Green LEDs, including an automatic turn-off destructor.
+3. **`main.cpp`** & **`rest.hpp`**: Creates the REST microservices using `cpprestsdk` on port `8080`, automatically registers with the Edge node, and routes incoming HTTP requests to the sensor and actuator objects.
 
 ---
 
-### Note di Configurazione e Risoluzione Problemi
-- **Compilatore Atlas**: Atlas richiede la compilazione con `gcc-12` e `g++-12` per compatibilità con `CppMicroServices`.
-- **Flag `-lpigpio` in Atlas**: Nel `Makefile` interno di Atlas (`Architecture/GeneratedServices/service/Makefile`, riga 13), è stato rimosso il flag `-lpigpio` poiché il codice dei servizi fa affidamento unicamente sulla libreria `wiringPi`, evitando conflitti di linking su sistemi Debian 13 (Trixie).
-- **Sensore HC-SR04**: Il pin GPIO 6 (Echo) ha la resistenza di pull-up abilitata di default dal processore BCM del Pi; il driver imposta via software il pull-down (`pullUpDnControl(6, PUD_DOWN)`) garantendo letture stabili.
+### Step 3: Edge Layer & Canonical Service Vectors
+
+Upon startup, the Raspberry Pi transmits its available services to the Edge via HTTP to `/api/register`. Each service is declared using a **4-tuple vector**:
+
+$$\text{Vector} = (\text{RPi identifier}, \, \text{service name}, \, \text{No. of inputs}, \, \text{parameter names})$$
+
+| Service Name | Type | Canonical 4-Tuple Service Vector | Return Type | Description |
+|---|---|---|---|---|
+| `Read_Distance` | Sensor | `(RPi_1, Read_Distance, 0, None)` | `float (cm)` | Measures distance via ultrasonic pulse time-of-flight |
+| `Set_LEDs` | Actuator | `(RPi_1, Set_LEDs, 3, Red Yellow Green)` | `void` | Sets state for all 3 LEDs simultaneously |
+| `Set_Red_LED` | Actuator | `(RPi_1, Set_Red_LED, 1, State)` | `void` | Actuates Red LED (1 = ON, 0 = OFF) |
+| `Set_Yellow_LED` | Actuator | `(RPi_1, Set_Yellow_LED, 1, State)` | `void` | Actuates Yellow LED (1 = ON, 0 = OFF) |
+| `Set_Green_LED` | Actuator | `(RPi_1, Set_Green_LED, 1, State)` | `void` | Actuates Green LED (1 = ON, 0 = OFF) |
+| `Turn_Off_LEDs` | Actuator | `(RPi_1, Turn_Off_LEDs, 0, None)` | `void` | Resets all 3 LEDs to the OFF state |
+
+---
+
+### Step 4: Mini-IDE & Rule Parser
+
+The dashboard provides a text-based Mini-IDE supporting the following pseudo-language grammars:
+
+1. **Condition-Based Relationships (`IF ... DO ... [ELSE DO ...]`)**:
+   
+   *Example*:
+   ```text
+   IF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)
+   ```
+
+2. **Order-Based Relationships (`RUN ... THEN ...`)**:
+   
+   *Example*:
+   ```text
+   RUN RPi_1.Turn_Off_LEDs() THEN RPi_1.Set_Green_LED(1)
+   ```
+
+3. **Direct Service Calls (`CALL ...`)**:
+   
+   *Example*:
+   ```text
+   CALL RPi_1.Set_Yellow_LED(1)
+   ```
+
+---
+
+### Step 5: Application Composition & Orchestration Engine
+
+The Edge orchestrator (`server.py`) handles:
+- **Rule Parsing**: Extracts the code submitted via mini-IDE from the web dashboard.
+- **Microservice Translation**: Converts high-level IDE rules into REST calls to the RPi
+
+---
+
+### Step 6: Results Display
+
+The web dashboard (`http://localhost:5001`) updates live:
+- **Services Table**: Populated dynamically via HTTP request to `/api/services` endpoint.
+- **Distance sensed by the ultrasonic sensor**: Displays distance measured in centimeters.
+- **LED State Indicator**.
+- **Execution Log Window**: Displays real-time API call traces, measured values, and branch evaluation results.
+
+---
+
+### How to Build & Run Part One
+
+#### 1. Start the Edge Server (Laptop)
+```bash
+cd PartOne/edge
+python3 server.py
+```
+Open **`http://localhost:5001`** in your browser.
+
+#### 2. Compile & Run on the Raspberry Pi
+On the Raspberry Pi:
+```bash
+cd PartOne/rpi
+make clean && make
+./sensor <LAPTOP_IP>
+```
+
+The Pi will register its service vectors with the Edge server specified by the parameter ```<LAPTOP_IP>```
+
+---
+
+## 4. Part Two: Building and Describing IoT Things using Atlas Middleware
+
+### Atlas Middleware Architecture
+In Part Two, the services developed in Part One are packaged into an **Atlas Thing** using the **Atlas Thing Middleware** and **IoT Device Description Language (IoT-DDL)**.
+
+Atlas acts as middleware that:
+1. Parses the declarative XML IoT-DDL file.
+2. Dynamically generates microservices (based on IoT-DDL file).
+3. Broadcasts JSON multicast tweets announcing its idenitity and services that are available.
+4. Listens on a dedicated **TCP unicast socket (port 6668)** to execute remote service calls.
+
+---
+
+### Step 1: IoT-DDL Device Description Language
+
+The configuration file [`Atlas_IoTDDL.xml`] defines:
+- **Thing Metadata**:
+  - `Thing_ATID`: `RPi_1`
+  - `Thing_SSID`: `VSS` (Virtual Smart Space)
+  - `Network_Name`: Wi-Fi SSID
+- **Entities & Microservices**:
+  1. **Entity 1 (`Sensor` - HC-SR04)**:
+     - `Read_Distance`: Measures ultrasonic distance and returns a `float` in cm.
+  2. **Entity 2 (`TrafficLightPanel` - 3 Discrete LEDs)**:
+     - `Boot_Diagnostics`: On-boot self-test sequence cycling Red $\rightarrow$ Yellow $\rightarrow$ Green LEDs.
+     - `Set_Red_LED`: Actuates Red LED (input: `state`).
+     - `Set_Yellow_LED`: Actuates Yellow LED(input: `state`).
+     - `Set_Green_LED`: Actuates Green LED (input: `state`).
+     - `Turn_Off_LEDs`: Resets all three LEDs to `LOW`.
+
+---
+
+### Step 2: Atlas Middleware Deployment on Raspberry Pi
+
+1. Place `Atlas_IoTDDL.xml` inside the Atlas directory on your Raspberry Pi:
+   ```bash
+   cp Atlas_IoTDDL.xml ~/Desktop/Software/Atlas-IoT_Thing/
+   ```
+2. Start the Atlas middleware executable:
+   ```bash
+   cd ~/Desktop/Software/Atlas-IoT_Thing
+   sudo ./Atlas
+   ```
+3. Atlas validates the DDL and then generates the microservices that are now accessible from the Edge
+
+---
+
+### Step 3: Demo IoT Application
+
+The Python script (`demo_app.py`) is a possible implementation of a **"Demo IoT Application"** developed calling microservices via Atlas Middleware. It unicasts service call tweets over a TCP socket to port `6668`:
+
+
+#### Demo Sequence Walkthrough
+When executed, `demo_app.py`:
+1. Invokes `Boot_Diagnostics()` to verify all LEDs.
+2. Launches a continuous distance monitoring loop recreating the proximity warning logic (implemented in C++ in the ```Part_One```) via Atlas.
+
+---
+
+### How to Run Part Two
+
+1. Once that Atlas is started, run the Demo IoT Application from the Edge Node:
+   ```bash
+   cd PartTwo
+   python3 demo_app.py <RASPBERRY_PI_IP>
+   ```
+
+---
+
+## 5. Distribution of Effort
+
+The table below documents the distribution of effort across the group members:
+
+| Group Member | Primary Responsibilities & Contributions | Effort % |
+|---|---|---|
+| **Filippo Del Duca** | Designed the circuit layout, implemented `UltrasonicSensor` in C++, configured `cpprestsdk` HTTP endpoints and the business logic of the main application in C++ (for Part one). Developed `server.py` rule parser and web dashboard. | **33%** |
+| **Filippo Gallinella** | Implemented `SemaphoreActuator` in C++ Configured `cpprestsdk` HTTP endpoints, implemented canonical 4-tuple service vector reporting. Developed `server.py` rule parser and web dashboard | **33%** |
+| **Daniele Maccagnan** | Installed and configured Atlas Middleware and built `Atlas_IoTDDL.xml` using IoT-DDL Builder; wrote `demo_app.py` for testing microservices call via Atlas | **33%** |
+---
+

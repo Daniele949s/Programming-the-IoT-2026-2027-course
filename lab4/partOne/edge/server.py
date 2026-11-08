@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""
-Edge Server & Mini-IDE Orchestrator - Lab 4 (Programming IoT)
-"""
 import os
 import sys
 import json
