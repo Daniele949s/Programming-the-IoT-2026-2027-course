@@ -225,6 +225,11 @@ When executed, `demo_app.py`:
 1. Invokes `Boot_Diagnostics()` to verify all LEDs.
 2. Launches a continuous distance monitoring loop recreating the proximity warning logic (implemented in C++ in the ```Part_One```) via Atlas.
 
+When we firstly tested the `demo_app.py` we noticed that the response on the Physical Layer (Breadboard) was affected by an high latency between the given impulse and the observable effect.
+
+So we decided to delete the ```wait(3)``` line into the file ```~/Desktop/AtlasThingMiddleware_RPI-master/Architecture/Communication_Manager.cpp```.
+
+In this way the `demo_app.py` could invoke microservices via Atlas and get instantly a response, so the visible response 
 ---
 
 ### How to Run Part Two
