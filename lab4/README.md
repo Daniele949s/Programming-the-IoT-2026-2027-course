@@ -229,7 +229,8 @@ When we firstly tested the `demo_app.py` we noticed that the response on the Phy
 
 So we decided to delete the ```wait(3)``` line into the file ```~/Desktop/AtlasThingMiddleware_RPI-master/Architecture/Communication_Manager.cpp```.
 
-In this way the `demo_app.py` could invoke microservices via Atlas and get instantly a response, so the visible response 
+In this way the `demo_app.py` could invoke microservices via Atlas and get instantly a response, so the visible response.
+
 ---
 
 ### How to Run Part Two
