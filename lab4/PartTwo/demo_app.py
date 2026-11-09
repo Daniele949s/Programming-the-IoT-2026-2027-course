@@ -69,11 +69,7 @@ def service_set_leds(thing_ip, red, yellow, green):
 
 def run_continuous_monitoring(thing_ip):
     """
-    Implement the continous monitoring loop:
-      - distance < 5.0 cm and > 0.0 cm:                     Red ON
-      - 5.0 cm <= distance < 10.0 cm:                       Yellow ON
-      - distance >= 10.0 cm:                                Green ON
-      - distance < 0.0 cm or > 20.0 cm(error/out of range): All LEDs ON
+    Implement the continous monitoring loop, same as in the partOne.
     Runs until the program is interrupted
     """
     print("\n" + "-" * 65)

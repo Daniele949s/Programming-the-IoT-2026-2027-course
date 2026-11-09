@@ -6,7 +6,7 @@
 
 ## 1. Overview & Virtual Smart Space (VSS) Architecture
 
-The **Virtual Smart Space (VSS)** developed and used for this project involve mainly two layers:
+The **Virtual Smart Space (VSS)** developed and used for this project involves mainly two layers:
 2. **Edge Layer (Laptop)**: Local service discovery registry and a web-based dashboard with a Mini-IDE.
 3. **Physical Layer (Raspberry Pi — `RPi_1`)**: Sensor and actuator microservices implemented directly in C++ running directly on hardware.
 
@@ -225,11 +225,11 @@ When executed, `demo_app.py`:
 1. Invokes `Boot_Diagnostics()` to verify all LEDs.
 2. Launches a continuous distance monitoring loop recreating the proximity warning logic (implemented in C++ in the ```Part_One```) via Atlas.
 
-When we firstly tested the `demo_app.py` we noticed that the response on the Physical Layer (Breadboard) was affected by an high latency between the given impulse and the observable effect.
+When we firstly tested the `demo_app.py` we noticed that the response on the Physical Layer (Breadboard) was affected by a high latency between the given impulse and the observable effect.
 
-So we decided to delete the ```wait(3)``` line into the file ```~/Desktop/AtlasThingMiddleware_RPI-master/Architecture/Communication_Manager.cpp```.
+So we decided to delete the ```wait(3)``` line in ```~/Desktop/AtlasThingMiddleware_RPI-master/Architecture/Communication_Manager.cpp```.
 
-In this way the `demo_app.py` could invoke microservices via Atlas and get instantly a response, so the visible response.
+In this way the `demo_app.py` could invoke microservices via Atlas and get instantly a response.
 
 ---
 

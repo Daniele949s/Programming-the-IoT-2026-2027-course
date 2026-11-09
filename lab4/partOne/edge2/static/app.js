@@ -31,14 +31,12 @@ function fetchServices() {
         .catch(err => console.warn('Error fetching services:', err));
 }
 
-// ============================================================================
-// NUOVA FUNZIONE: Parsing e validazione sintattica lato Client
-// ============================================================================
+// Parsing Client side
+
 function parseAndValidate(code) {
     if (!code || code.trim() === '') {
-        return { valid: false, error: "L'editor è vuoto. Inserisci una regola." };
+        return { valid: false, error: "Editor is empty. Insert new rule." };
     }
-
     const clean = code.trim();
 
     // 1. Pattern CONDITION-BASED: IF <servizio> <operatore> <soglia> DO <azione> [ELSE DO <azione>]
@@ -48,7 +46,7 @@ function parseAndValidate(code) {
         if (!match) {
             return {
                 valid: false,
-                error: "Sintassi CONDITION-BASED non valida.\nEsempio corretto:\nIF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)"
+                error: "Invalid CONDITION-BASED syntax .\nCorrect example:\nIF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)"
             };
         }
         return { valid: true, type: "condition" };
@@ -61,13 +59,12 @@ function parseAndValidate(code) {
         if (!match) {
             return {
                 valid: false,
-                error: "Sintassi ORDER-BASED non valida.\nEsempio corretto:\nRUN RPi_1.Turn_Off_LEDs() THEN RPi_1.Set_Green_LED(1)"
+                error: "Invalid ORDER-BASED syntax.\nCorrect example:\nRUN RPi_1.Turn_Off_LEDs() THEN RPi_1.Set_Green_LED(1)"
             };
         }
         return { valid: true, type: "order" };
     }
 
-    // 3. Pattern DIRECT CALL: CALL <servizio> oppure Service()
     const callRegex = /^(?:CALL\s+)?([A-Za-z0-9_.]+\(.*?\))$/i;
     const match = clean.match(callRegex);
     if (match) {
@@ -76,7 +73,7 @@ function parseAndValidate(code) {
 
     return {
         valid: false,
-        error: "Formato regola non riconosciuto.\nUsa 'IF ... DO ...', 'RUN ... THEN ...' o 'CALL ...'"
+        error: "Unknown rule format.\nUse 'IF ... DO ...', 'RUN ... THEN ...' or 'CALL ...'"
     };
 }
 
@@ -84,22 +81,19 @@ function parseAndValidate(code) {
 function runCode() {
     const code = document.getElementById('code-editor').value.trim();
 
-    // 1. PARSING LATO CLIENT: Se fallisce, fermiamo tutto QUI!
     const validation = parseAndValidate(code);
     if (!validation.valid) {
-        // Mostra subito l'errore all'utente nel riquadro dei log
-        document.getElementById('log-output').textContent = `[ERRORE DI SINTASSI CLIENT]\n${validation.error}`;
+        document.getElementById('log-output').textContent = `[SYNTAX ERROR]\n${validation.error}`;
 
-        // Se c'è un loop attivo, lo interrompe subito per non spammare errori
         if (loopTimer) {
             clearInterval(loopTimer);
             loopTimer = null;
             document.getElementById('btn-loop').textContent = 'Start Loop';
         }
-        return; // <-- BLOCCO: nessuna richiesta HTTP parte verso server.py!
+        return;
     }
 
-    // 2. Se è valido, invia la richiesta al server Python
+    // If the command was correct (parsed) we can proceed sending the request to the server
     fetch('/api/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
