@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atlas IoT Application IDE - VSS Smart Space</title>
+
+    <!-- Tabler UI CSS (Local Vendor with CDN fallback) -->
+    <link rel="stylesheet" href="/static/vendor/tabler.min.css">
+    
+    <!-- Custom Stylesheet (Vis.js & Rete.js integration, Sticky Status Panel) -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="layout-fluid">
+    <div class="page">
+        <!-- Top Navbar & Smart Space Meta Header -->
+        <header class="navbar navbar-expand-md navbar-light d-print-none sticky-top border-bottom bg-white">
+            <div class="container-xl">
+                <div class="d-flex align-items-center">
+                    <span class="badge bg-blue text-blue-fg me-2">IDE 2.0</span>
+                    <h1 class="navbar-brand navbar-brand-autodark d-none-navbar-horizontal pe-0 pe-md-3 mb-0">
+                        Atlas IoT Application IDE
+                    </h1>
+                    <span class="text-muted fs-5 d-none d-lg-inline">FDFgroup &bull; Programming the IoT (Fall 2026)</span>
+                </div>
+
+                <div class="navbar-nav flex-row order-md-last align-items-center gap-3">
+                    <!-- Space Meta Info Badges -->
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small">Space:</span>
+                        <span class="badge bg-azure-lt font-monospace" id="nav-space-id">VSS</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small">Host:</span>
+                        <span class="badge bg-indigo-lt font-monospace" id="nav-host-addr">Loading...</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small">Discovery:</span>
+                        <span class="badge bg-success" id="nav-discovery-status">
+                            <span class="status-dot status-dot-animated me-1"></span> Listening
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small">Working Dir:</span>
+                        <span class="badge bg-secondary-lt font-monospace" id="nav-working-dir">./apps</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 4 Navigation Tabs Navbar -->
+        <div class="navbar-light bg-light border-bottom">
+            <div class="container-xl">
+                <ul class="nav nav-tabs border-0" id="main-ide-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <a href="#tab-things" class="nav-link active" data-bs-toggle="tab" role="tab">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tab me-1" width="20" height="20" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"><path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10z"></path><path d="M7 20h10"></path><path d="M9 16v4"></path><path d="M15 16v4"></path></svg>
+                            Things
+                            <span class="badge badge-sm bg-blue-lt ms-2" id="badge-count-things">1</span>
+                        </a>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <a href="#tab-services" class="nav-link" data-bs-toggle="tab" role="tab">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tab me-1" width="20" height="20" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"><path d="M12 3c1.918 0 3.52 1.35 3.91 3.151a4 4 0 0 1 2.09 7.723l0 7.126h-12v-7.126a4 4 0 0 1 2.09 -7.723a4 4 0 0 1 3.91 -3.151z"></path></svg>
+                            Services
+                            <span class="badge badge-sm bg-blue-lt ms-2" id="badge-count-services">7</span>
+                        </a>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <a href="#tab-relationships" class="nav-link" data-bs-toggle="tab" role="tab">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tab me-1" width="20" height="20" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8.7 8.7l6.6 6.6"></path></svg>
+                            Relationships (Graph)
+                            <span class="badge badge-sm bg-blue-lt ms-2" id="badge-count-relationships">2</span>
+                        </a>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <a href="#tab-apps" class="nav-link" data-bs-toggle="tab" role="tab">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tab me-1" width="20" height="20" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none"><path d="M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"></path><path d="M9 4v16"></path><path d="M14 10l2 2l-2 2"></path></svg>
+                            Apps (Visual Editor)
+                            <span class="badge badge-sm bg-green-lt ms-2" id="badge-count-apps">3</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Main Page Body -->
+        <main class="page-body mb-5 pb-5">
+            <div class="container-xl">
+                <div class="tab-content">
+                    
+                    <!-- ========================================== -->
+                    <!-- TAB 1: THINGS                              -->
+                    <!-- ========================================== -->
+                    <div class="tab-pane fade show active" id="tab-things" role="tabpanel">
+                        <div class="row row-deck row-cards" id="things-container">
+                            <div class="col-12 text-center py-4">
+                                <div class="spinner-border text-primary" role="status"></div>
+                                <div class="text-muted mt-2">Discovering Atlas IoT Things in Virtual Smart Space...</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========================================== -->
+                    <!-- TAB 2: SERVICES                            -->
+                    <!-- ========================================== -->
+                    <div class="tab-pane fade" id="tab-services" role="tabpanel">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h3 class="card-title">Offered Microservices (Alphabetical Order)</h3>
+                                    <p class="card-subtitle mb-0 text-muted">Microservices discovered via Atlas tweets, classified by type and ownership</p>
+                                </div>
+                                <div class="btn-group" role="group">
+                                    <input type="radio" class="btn-check" name="svc-filter" id="filter-all" value="all" checked>
+                                    <label class="btn btn-sm btn-outline-secondary" for="filter-all">All</label>
+                                    <input type="radio" class="btn-check" name="svc-filter" id="filter-sensor" value="Sensor">
+                                    <label class="btn btn-sm btn-outline-success" for="filter-sensor">Sensors (Report)</label>
+                                    <input type="radio" class="btn-check" name="svc-filter" id="filter-actuator" value="Actuator">
+                                    <label class="btn btn-sm btn-outline-primary" for="filter-actuator">Actuators (Action)</label>
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-vcenter card-table table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>Service Name</th>
+                                            <th>Thing ID</th>
+                                            <th>Entity ID</th>
+                                            <th>Type</th>
+                                            <th>Category</th>
+                                            <th>API Signature</th>
+                                            <th class="w-1 text-center">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="services-body">
+                                        <tr><td colspan="7" class="text-center py-3 text-muted">Loading services...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========================================== -->
+                    <!-- TAB 3: RELATIONSHIPS (Vis.js Interactive)  -->
+                    <!-- ========================================== -->
+                    <div class="tab-pane fade" id="tab-relationships" role="tabpanel">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h3 class="card-title">Service Relationships Graph (Vis.js)</h3>
+                                    <p class="card-subtitle mb-0 text-muted">Interactive network diagram of Order-based and Condition-based links</p>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-primary text-white">Dashed: Order-Based</span>
+                                    <span class="badge bg-danger text-white">Solid: Condition-Based</span>
+                                    <button class="btn btn-sm btn-outline-secondary ms-2" id="btn-reset-vis">Reset View</button>
+                                </div>
+                            </div>
+                            <div class="card-body p-0 position-relative">
+                                <div id="relationships-network" style="height: 520px; width: 100%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========================================== -->
+                    <!-- TAB 4: APPS (Rete.js Visual Node Editor)   -->
+                    <!-- ========================================== -->
+                    <div class="tab-pane fade" id="tab-apps" role="tabpanel">
+                        <div class="row row-cards">
+                            <!-- Left Column: App Manager -->
+                            <div class="col-lg-3">
+                                <div class="card">
+                                    <div class="card-header d-flex justify-content-between align-items-center">
+                                        <h3 class="card-title">Saved Apps</h3>
+                                        <button class="btn btn-sm btn-primary" id="btn-new-app">+ New App</button>
+                                    </div>
+                                    <div class="card-body p-2">
+                                        <p class="text-muted small mb-2 px-1">Double-click or click Edit to load into the visual canvas:</p>
+                                        <div class="list-group list-group-flush" id="saved-apps-list" style="max-height: 540px; overflow-y: auto;">
+                                            <div class="text-center py-3 text-muted">Scanning working directory...</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Right Column: Rete.js Visual Node Canvas -->
+                            <div class="col-lg-9">
+                                <div class="card">
+                                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div>
+                                            <h3 class="card-title mb-0" id="editor-title-display">App Canvas: <i>Untitled Application</i></h3>
+                                            <span class="badge bg-secondary-lt font-monospace small" id="editor-filename-badge">app.iot</span>
+                                        </div>
+                                        <div class="d-flex gap-2">
+                                            <button class="btn btn-sm btn-outline-danger" id="btn-clear-canvas" title="Clear canvas nodes">Clear</button>
+                                            <button class="btn btn-sm btn-outline-primary" id="btn-save-app" title="Save .iot file">Save .iot</button>
+                                            <button class="btn btn-sm btn-primary" id="btn-finalize-app" title="Validate and Finalize App">Finalize</button>
+                                            <button class="btn btn-sm btn-success" id="btn-activate-current" title="Activate lifecycle">Activate</button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Node Palette Toolbar -->
+                                    <div class="card-body border-bottom bg-light py-2">
+                                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <span class="text-muted small fw-bold">Add Node:</span>
+                                                <button class="btn btn-xs btn-outline-primary" id="btn-add-service-node">+ Service Node</button>
+                                                <button class="btn btn-xs btn-outline-azure" id="btn-add-order-node">+ Order Node (Then)</button>
+                                                <button class="btn btn-xs btn-outline-danger" id="btn-add-condition-node">+ Condition Node (If)</button>
+                                                <button class="btn btn-xs btn-outline-secondary" id="btn-add-sequence-node">+ Sequence Node</button>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <label class="small text-muted mb-0">File Name:</label>
+                                                <input type="text" class="form-control form-control-sm font-monospace" id="app-input-filename" style="width: 150px;" value="my_app.iot">
+                                                <select class="form-select form-select-sm" id="app-input-type" style="width: 140px;">
+                                                    <option value="sequential">Type 1: Sequential</option>
+                                                    <option value="order">Type 2: Order-Based</option>
+                                                    <option value="condition">Type 3: Condition</option>
+                                                    <option value="loop">Type 5: Loop</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Visual Rete Canvas Container -->
+                                    <div class="card-body p-0 position-relative">
+                                        <div id="rete-canvas" class="rete-node-editor" style="height: 480px; width: 100%;"></div>
+                                    </div>
+
+                                    <!-- Synchronized Rule Text Preview Accordion -->
+                                    <div class="card-footer bg-light py-2">
+                                        <details>
+                                            <summary class="text-muted small fw-bold cursor-pointer">Synchronized Rule Code Preview / Fallback Editor</summary>
+                                            <textarea class="form-control font-monospace mt-2 small" id="app-code-preview" rows="3" spellcheck="false" placeholder="RUN RPi_1.Boot_Diagnostics() THEN RPi_1.Read_Distance()"></textarea>
+                                        </details>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </main>
+
+        <!-- ========================================== -->
+        <!-- FIXED BOTTOM STATUS PANEL (Requirement 4)  -->
+        <!-- ========================================== -->
+        <footer class="footer fixed-bottom bg-white border-top shadow-lg py-2" id="bottom-status-panel">
+            <div class="container-xl">
+                <div class="row align-items-center">
+                    <div class="col-md-7">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="status-indicator-dot bg-success"></span>
+                                <strong class="small text-uppercase">App Lifecycle Status</strong>
+                            </div>
+                            <button class="btn btn-xs btn-outline-danger" id="btn-emergency-turn-off">Turn Off All LEDs</button>
+                        </div>
+                        <div class="table-responsive" style="max-height: 85px; overflow-y: auto;">
+                            <table class="table table-sm table-vcenter mb-0">
+                                <thead>
+                                    <tr class="text-muted" style="font-size: 11px;">
+                                        <th>Application</th>
+                                        <th>Start Time</th>
+                                        <th>End Time</th>
+                                        <th>Status</th>
+                                        <th class="text-end">Control</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="status-apps-body">
+                                    <tr><td colspan="5" class="text-muted small py-1">No applications active. Activate an app from the Apps tab.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Live Real-Time Console Log -->
+                    <div class="col-md-5 border-start">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="small text-muted fw-bold">Live Execution Log (WebSocket)</span>
+                            <button class="btn btn-xs btn-link p-0 text-muted" id="btn-clear-console">Clear</button>
+                        </div>
+                        <div class="bg-dark text-cyan font-monospace p-2 rounded small" id="live-console-log" style="height: 75px; overflow-y: auto; font-size: 11px;">
+                            [00:00:00] Connecting to Atlas IDE WebSocket stream...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </footer>
+
+        <!-- ========================================== -->
+        <!-- SCANNING OVERLAY MODAL (Requirement 2)     -->
+        <!-- ========================================== -->
+        <div class="modal modal-blur fade" id="modal-scanning-overlay" tabindex="-1" role="dialog" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+            <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+                <div class="modal-content text-center p-4">
+                    <div class="spinner-border text-primary mb-3" style="width: 3rem; height: 3rem;" role="status"></div>
+                    <h3 class="mb-1">Scanning Smart Space...</h3>
+                    <p class="text-muted small mb-3">Listening for Atlas multicast tweets on 232.1.1.1:1235 to discover Things, Services, and Relationships.</p>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btn-dismiss-scanning">
+                        Enter IDE Workspace
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Vendor JavaScripts (Tabler, Vis.js, Vue 2, Rete.js) -->
+    <script src="/static/vendor/tabler.min.js"></script>
+    <script src="/static/vendor/vis-network.min.js"></script>
+    <script src="/static/vendor/vue.min.js"></script>
+    <script src="/static/vendor/rete.min.js"></script>
+    <script src="/static/vendor/connection-plugin.min.js"></script>
+    <script src="/static/vendor/vue-render-plugin.min.js"></script>
+
+    <!-- Custom Frontend Logic -->
+    <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "diagnostic_test.iot",
+  "title": "Hardware Self-Test & Diagnostic Sequence",
+  "description": "Sequential Type 1/2 application executing boot diagnostics and initial distance read",
+  "type": "sequential",
+  "interval_sec": 1.0,
+  "code": "RUN RPi_1.Boot_Diagnostics() THEN RPi_1.Read_Distance()\nCALL RPi_1.Set_Green_LED(1)\nCALL RPi_1.Turn_Off_LEDs()",
+  "created_at": "2026-11-10T18:00:00Z",
+  "updated_at": "2026-11-10T18:00:00Z"
+}

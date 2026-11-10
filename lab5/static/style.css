@@ -1,0 +1,190 @@
+/* Atlas IoT Application IDE - Custom Styling */
+/* Seamless Tabler UI + Vis.js + Rete.js Integration */
+
+body {
+    padding-bottom: 120px !important; /* Space for the fixed bottom status panel */
+}
+
+/* ============================================================
+   Navbar & Tabs
+   ============================================================ */
+.navbar-brand {
+    font-weight: 700;
+    color: #206bc4 !important;
+}
+
+.nav-tabs .nav-link {
+    font-weight: 600;
+    color: #64748b;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: 2px solid transparent;
+    padding: 10px 16px;
+}
+
+.nav-tabs .nav-link:hover {
+    color: #206bc4;
+    background: transparent;
+}
+
+.nav-tabs .nav-link.active {
+    color: #206bc4;
+    border-bottom-color: #206bc4;
+    background: transparent;
+}
+
+/* ============================================================
+   Sticky Bottom Status Panel (Requirement 4)
+   ============================================================ */
+#bottom-status-panel {
+    z-index: 1030;
+    border-top: 2px solid #cbd5e1 !important;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.06);
+    background-color: #ffffff !important;
+}
+
+.status-indicator-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+/* ============================================================
+   Vis.js Network Container (Requirement 3)
+   ============================================================ */
+#relationships-network {
+    background-color: #f8fafc;
+    border-radius: 0 0 4px 4px;
+    outline: none;
+}
+
+/* ============================================================
+   Rete.js Visual Node Editor (Requirement 4)
+   ============================================================ */
+#rete-canvas {
+    background: radial-gradient(#e2e8f0 10%, transparent 10%);
+    background-size: 16px 16px;
+    background-color: #fbfcfe;
+    overflow: hidden;
+    cursor: grab;
+}
+
+#rete-canvas:active {
+    cursor: grabbing;
+}
+
+/* Rete Node Aesthetics */
+.node {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+    cursor: pointer !important;
+    min-width: 190px !important;
+    padding: 8px 12px !important;
+    box-sizing: border-box !important;
+    color: #1e293b !important;
+    font-family: inherit !important;
+}
+
+.node:hover {
+    border-color: #94a3b8 !important;
+}
+
+.node.selected {
+    border-color: #206bc4 !important;
+    box-shadow: 0 0 0 2px rgba(32, 107, 196, 0.25) !important;
+}
+
+.node .title {
+    color: #0f172a !important;
+    font-family: inherit !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    padding-bottom: 5px !important;
+    margin-bottom: 8px !important;
+    text-align: left !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Rete Sockets */
+.socket {
+    width: 14px !important;
+    height: 14px !important;
+    border: 2px solid #ffffff !important;
+    box-shadow: 0 0 0 1px #94a3b8 !important;
+    border-radius: 50% !important;
+    margin: 4px 6px !important;
+    display: inline-block !important;
+    vertical-align: middle !important;
+    background: #64748b !important;
+}
+
+.socket.trigger {
+    background: #206bc4 !important;
+}
+
+.socket.value {
+    background: #2fb344 !important;
+}
+
+.socket:hover {
+    border: 2px solid #206bc4 !important;
+    transform: scale(1.15);
+}
+
+.input-title, .output-title {
+    font-size: 11px !important;
+    color: #475569 !important;
+    font-family: inherit !important;
+    line-height: 22px !important;
+}
+
+/* Rete Connections */
+.connection .main-path {
+    stroke: #206bc4 !important;
+    stroke-width: 2.5px !important;
+}
+
+/* Control elements inside nodes */
+.control input, .control select {
+    width: 100% !important;
+    font-size: 11px !important;
+    padding: 3px 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin-top: 4px !important;
+}
+
+.control input:focus, .control select:focus {
+    outline: none !important;
+    border-color: #206bc4 !important;
+}
+
+/* Custom Saved App Item */
+.saved-app-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 8px;
+    margin-bottom: 6px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.saved-app-card:hover {
+    border-color: #206bc4;
+    background: #f8fafc;
+}
+
+.saved-app-card.active {
+    border-color: #206bc4;
+    background: #edf5ff;
+}

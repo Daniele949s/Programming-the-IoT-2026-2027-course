@@ -1,0 +1,10 @@
+{
+  "name": "threshold_alarm.iot",
+  "title": "Condition-Based Proximity Warning",
+  "description": "Evaluates distance threshold: turns Red ON if distance < 10cm, else turns Green ON",
+  "type": "condition",
+  "interval_sec": 1.0,
+  "code": "IF RPi_1.Read_Distance() < 10 DO RPi_1.Set_Red_LED(1) ELSE DO RPi_1.Set_Green_LED(1)",
+  "created_at": "2026-11-10T18:00:00Z",
+  "updated_at": "2026-11-10T18:00:00Z"
+}
