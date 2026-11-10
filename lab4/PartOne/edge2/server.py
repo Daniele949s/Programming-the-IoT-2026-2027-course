@@ -38,6 +38,9 @@ def exec_call(call_str):
 
     name = call_str.split('(')[0].split('.')[-1].strip()
     args_str = call_str.split('(')[1].rstrip(')').strip()
+    print("SONO PIPPO")
+    print(REGISTERED_SERVICES)
+    # if name in REGISTERED_SERVICES
 
     params = None
     if args_str:
