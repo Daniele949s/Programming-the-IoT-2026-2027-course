@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 import os
 import sys
 import json
@@ -37,6 +38,9 @@ def exec_call(call_str):
 
     name = call_str.split('(')[0].split('.')[-1].strip()
     args_str = call_str.split('(')[1].rstrip(')').strip()
+
+    if not name in (REGISTERED_SERVICES[i]["name"] for i in range(len(REGISTERED_SERVICES))):
+        return {}
 
     params = None
     if args_str:

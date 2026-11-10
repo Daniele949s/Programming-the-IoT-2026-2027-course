@@ -87,9 +87,7 @@ def run_continuous_monitoring(thing_ip):
                 target_leds = (0, 1, 0)
             elif distance >= 10.0 and distance <20.0:
                 target_leds = (0, 0, 1)
-            elif distance < 0.0:
-                target_leds = (1, 1, 1)
-            elif distance >= 20.0:
+            elif distance < 0.0 or distance >= 20.0:
                 target_leds = (1, 1, 1)
             else:
                 target_leds = (0, 0, 0)

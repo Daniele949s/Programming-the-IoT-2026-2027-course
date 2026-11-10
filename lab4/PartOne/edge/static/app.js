@@ -31,11 +31,69 @@ function fetchServices() {
         .catch(err => console.warn('Error fetching services:', err));
 }
 
+// Parsing Client side
+
+function parseAndValidate(code) {
+    if (!code || code.trim() === '') {
+        return { valid: false, error: "Editor is empty. Insert new rule." };
+    }
+    const clean = code.trim();
+
+    // 1. Pattern CONDITION-BASED: IF <servizio> <operatore> <soglia> DO <azione> [ELSE DO <azione>]
+    const condRegex = /^IF\s+([A-Za-z0-9_.]+\(.*?\))\s*(<=|>=|!=|==|<|>)\s*([0-9.]+)\s+DO\s+([A-Za-z0-9_.]+\(.*?\))(?:\s+ELSE\s+DO\s+([A-Za-z0-9_.]+\(.*?\)))?$/i;
+    if (clean.toUpperCase().startsWith("IF")) {
+        const match = clean.match(condRegex);
+        if (!match) {
+            return {
+                valid: false,
+                error: "Invalid CONDITION-BASED syntax .\nCorrect example:\nIF RPi_1.Read_Distance() < 10 DO RPi_1.Set_LEDs(1, 0, 0) ELSE DO RPi_1.Set_LEDs(0, 0, 1)"
+            };
+        }
+        return { valid: true, type: "condition" };
+    }
+
+    // 2. Pattern ORDER-BASED: RUN <azione1> THEN <azione2>
+    const orderRegex = /^RUN\s+([A-Za-z0-9_.]+\(.*?\))\s+THEN\s+([A-Za-z0-9_.]+\(.*?\))$/i;
+    if (clean.toUpperCase().startsWith("RUN") || clean.toUpperCase().includes("THEN")) {
+        const match = clean.match(orderRegex);
+        if (!match) {
+            return {
+                valid: false,
+                error: "Invalid ORDER-BASED syntax.\nCorrect example:\nRUN RPi_1.Turn_Off_LEDs() THEN RPi_1.Set_Green_LED(1)"
+            };
+        }
+        return { valid: true, type: "order" };
+    }
+
+    const callRegex = /^(?:CALL\s+)?([A-Za-z0-9_.]+\(.*?\))$/i;
+    const match = clean.match(callRegex);
+    if (match) {
+        return { valid: true, type: "direct" };
+    }
+
+    return {
+        valid: false,
+        error: "Unknown rule format.\nUse 'IF ... DO ...', 'RUN ... THEN ...' or 'CALL ...'"
+    };
+}
+
 // Run code in the IDE
 function runCode() {
     const code = document.getElementById('code-editor').value.trim();
-    if (!code) return;
 
+    const validation = parseAndValidate(code);
+    if (!validation.valid) {
+        document.getElementById('log-output').textContent = `[SYNTAX ERROR]\n${validation.error}`;
+
+        if (loopTimer) {
+            clearInterval(loopTimer);
+            loopTimer = null;
+            document.getElementById('btn-loop').textContent = 'Start Loop';
+        }
+        return;
+    }
+
+    // If the command was correct (parsed) we can proceed sending the request to the server
     fetch('/api/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -43,7 +101,6 @@ function runCode() {
     })
     .then(res => res.json())
     .then(data => {
-        
         //display results
         if (data.sensor_value !== null && data.sensor_value !== undefined) {
             document.getElementById('dist-display').textContent = data.sensor_value.toFixed(1);
