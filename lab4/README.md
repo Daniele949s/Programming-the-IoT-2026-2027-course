@@ -1,5 +1,7 @@
 # Lab 4 – Building Microservices for your Smart Space
-**FDFgroup** - Filippo Del Duca, Filippo Gallinella, Daniele Maccagnan  
+**FDFgroup** - Filippo Del Duca, Filippo Gallinella, Daniele Maccagnan
+
+**YouTube video:** https://www.youtube.com/watch?v=Jl5WG1143VY
 
 
 ---
@@ -36,7 +38,7 @@ Services are composed using two fundamental relationships:
 The deliverables are organized into two primary components:
 
 ```text
-device_iot/
+lab4/
 ├── README.md                      
 ├── PartOne/                       # Part One: Microservices offered to the edge via HTTP REST
 │   ├── rpi/                       # Physical Layer (Raspberry Pi)
@@ -46,7 +48,7 @@ device_iot/
 │   │   ├── semaphore.hpp          # Semaphore actuator (3-LED) header
 │   │   ├── semaphore.cpp          # Semaphore actuator implementation
 │   │   ├── rest.hpp               # REST endpoint factory
-|   |
+│   │   └── Makefile
 │   └── edge/                      # Edge Layer (Dashboard)
 │       ├── server.py              # Python HTTP server and rule interpreter
 │       └── static/
@@ -81,7 +83,7 @@ The physical layer is implemented in **C++** on the Raspberry Pi using `wiringPi
 The physical layer is modularized into three decoupled components:
 1. **`UltrasonicSensor`** (`ultrasonic.hpp` / `ultrasonic.cpp`): Encapsulates Time-of-Flight pulse generation, timing measurement, and safety timeouts.
 2. **`SemaphoreActuator`** (`semaphore.hpp` / `semaphore.cpp`): Encapsulates individual and aggregate control of the Red, Yellow, and Green LEDs, including an automatic turn-off destructor.
-3. **`main.cpp`** & **`rest.hpp`**: Creates the REST microservices using `cpprestsdk` on port `8080`, automatically registers with the Edge node, and routes incoming HTTP requests to the sensor and actuator objects.
+3. **`main.cpp`**, **`rest.hpp`**: Creates the REST microservices using `cpprestsdk` on port `8080`, automatically registers with the Edge node, and routes incoming HTTP requests to the sensor and actuator objects.
 
 ---
 
@@ -223,7 +225,7 @@ The Python script (`demo_app.py`) is a possible implementation of a **"Demo IoT 
 #### Demo Sequence Walkthrough
 When executed, `demo_app.py`:
 1. Invokes `Boot_Diagnostics()` to verify all LEDs.
-2. Launches a continuous distance monitoring loop recreating the proximity warning logic (implemented in C++ in the ```Part_One```) via Atlas.
+2. Launches a continuous distance monitoring loop recreating the proximity warning logic (implemented in C++ in the ```PartOne```) via Atlas.
 
 When we firstly tested the `demo_app.py` we noticed that the response on the Physical Layer (Breadboard) was affected by a high latency between the given impulse and the observable effect.
 
