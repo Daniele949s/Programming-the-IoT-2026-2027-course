@@ -25,11 +25,14 @@ DISCOVERED_THINGS = {}
 REGISTERED_SERVICES = []
 DISCOVERED_RELATIONSHIPS = []
 
+# Telemetria generica dinamica: sensori e attuatori (non cablata su un device specifico)
+DEVICE_TELEMETRY = {
+    "sensors": {},    # key: "RPi_1.Read_Distance" -> {thing, entity, service, value, updated_at}
+    "actuators": {}   # key: "RPi_1.Set_Red_LED" -> {thing, entity, service, state, updated_at}
+}
+
 # Status Panel Lifecycle Manager (si azzera ad ogni riavvio dell'IDE come da PDF)
 ACTIVE_APPS = {}
-
-LED_STATE = {"red": 0, "yellow": 0, "green": 0}
-LAST_SENSOR_VALUE = None
 
 def get_local_ip():
     """Recupera l'IP locale della macchina Edge"""
@@ -40,20 +43,9 @@ def get_local_ip():
     except Exception:
         return "127.0.0.1"
 
-def update_led_state(service_name, inputs):
-    """Aggiorna lo stato dei LED per il rendering visivo sulla dashboard"""
-    name_lower = service_name.lower()
-    if "turn_off" in name_lower or "turnoff" in name_lower:
-        LED_STATE["red"] = LED_STATE["yellow"] = LED_STATE["green"] = 0
-    elif "red" in name_lower and inputs:
-        LED_STATE["red"] = int(inputs[0])
-    elif "yellow" in name_lower and inputs:
-        LED_STATE["yellow"] = int(inputs[0])
-    elif "green" in name_lower and inputs:
-        LED_STATE["green"] = int(inputs[0])
-    elif "set_leds" in name_lower and len(inputs) >= 3:
-        LED_STATE["red"], LED_STATE["yellow"], LED_STATE["green"] = int(inputs[0]), int(inputs[1]), int(inputs[2])
-
+# -------------------------------------------------------------
+# CHIAMATA AD ATLAS CON CONTROLLI DI VALIDAZIONE RIGOROSI
+# -------------------------------------------------------------
 def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
     """Invia un tweet di Service Call via socket TCP ad Atlas Middleware (porta 6668)"""
     if inputs is None:
@@ -61,12 +53,21 @@ def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
     elif not isinstance(inputs, list):
         inputs = [inputs]
 
-    # Trova dinamicamente l'Entity ID associata al servizio dai servizi scoperti
-    entity_id = "DefaultEntity"
+    # 1. Verifica se il servizio è registrato tra quelli scoperti
+    found_service = None
     for s in REGISTERED_SERVICES:
         if s.get("name") == service_name and s.get("thing", thing_id) == thing_id:
-            entity_id = s.get("entity", "DefaultEntity")
+            found_service = s
             break
+
+    # Se ci sono servizi registrati ma quello richiesto NON è tra essi, gestisci l'errore (ELSE)
+    if not found_service and len(REGISTERED_SERVICES) > 0:
+        error_msg = f"Servizio '{service_name}' non disponibile o non registrato per il Thing '{thing_id}'"
+        print(f"[Atlas Warning] {error_msg}")
+        return {"error": error_msg, "status": "unavailable"}
+
+    entity_id = found_service.get("entity", "DefaultEntity") if found_service else "DefaultEntity"
+    service_type = found_service.get("type", "Actuator") if found_service else "Actuator"
 
     args_repr = ",".join(str(x) for x in inputs)
     api_str = f"{service_name}({args_repr})" if inputs else f"{service_name}()"
@@ -80,7 +81,17 @@ def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
         "Inputs": inputs
     }
 
-    update_led_state(service_name, inputs)
+    # Se è un attuatore (o chiamata con parametri), aggiorna la telemetria dinamica
+    telemetry_key = f"{thing_id}.{service_name}"
+    state_display = inputs[0] if len(inputs) == 1 else (inputs if inputs else "Triggered")
+    if service_type == "Actuator" or len(inputs) > 0:
+        DEVICE_TELEMETRY["actuators"][telemetry_key] = {
+            "thing": thing_id,
+            "entity": entity_id,
+            "service": service_name,
+            "state": state_display,
+            "updated_at": time.strftime("%H:%M:%S")
+        }
 
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -94,22 +105,41 @@ def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
             if not raw_data:
                 return {"status": "ok"}
 
+            parsed_val = None
             try:
                 data = json.loads(raw_data)
                 if isinstance(data, dict):
                     for k in ["value", "Value", "Result", "result", "Response", "response"]:
                         if k in data:
-                            return {"status": "ok", "value": data[k]}
-                    return data
-                return {"status": "ok", "value": data}
+                            parsed_val = data[k]
+                            break
+                    if parsed_val is None:
+                        parsed_val = data
+                else:
+                    parsed_val = data
             except Exception:
                 try:
-                    return {"status": "ok", "value": float(raw_data)}
+                    parsed_val = float(raw_data)
                 except ValueError:
-                    return {"status": "ok", "response": raw_data}
+                    parsed_val = raw_data
+
+            # Se il servizio ritorna un valore (sensore), aggiorna la telemetria dinamica
+            if parsed_val is not None:
+                DEVICE_TELEMETRY["sensors"][telemetry_key] = {
+                    "thing": thing_id,
+                    "entity": entity_id,
+                    "service": service_name,
+                    "value": parsed_val,
+                    "updated_at": time.strftime("%H:%M:%S")
+                }
+                return {"status": "ok", "value": parsed_val}
+
+            return {"status": "ok"}
+
     except Exception as e:
-        print(f"[Atlas Error] Chiamata a {thing_id}.{service_name} fallita: {e}")
-        return {"error": str(e)}
+        err_str = f"Chiamata a {thing_id}.{service_name} fallita: {e}"
+        print(f"[Atlas Error] {err_str}")
+        return {"error": err_str}
 
 # -------------------------------------------------------------
 # PROXY DINAMICO
@@ -127,18 +157,12 @@ class RPiProxy:
             
             res = call_atlas(service_name, list(args), thing_id=self._thing_id)
             
-            val = None
-            if isinstance(res, dict) and "value" in res:
-                val = res["value"]
-            elif not isinstance(res, dict):
-                val = res
-            
+            if isinstance(res, dict) and "error" in res:
+                self._logs.append(f"  -> Error: {res['error']}")
+                return None
+
+            val = res.get("value") if isinstance(res, dict) else res
             if val is not None:
-                global LAST_SENSOR_VALUE
-                try:
-                    LAST_SENSOR_VALUE = float(val)
-                except (ValueError, TypeError):
-                    pass
                 self._logs.append(f"  -> Result: {val}")
                 return val
             return res
@@ -150,7 +174,6 @@ class RPiProxy:
 def execute_app_code(code):
     """Esegue il codice Python generato da Blockly in un ambiente sandbox dinamico"""
     logs = []
-    global LAST_SENSOR_VALUE
 
     things_scope = {tid: RPiProxy(tid, logs) for tid in DISCOVERED_THINGS}
     if "RPi_1" not in things_scope:
@@ -172,8 +195,7 @@ def execute_app_code(code):
         logs.append(f"[Execution Error]: {e}")
 
     return {
-        "sensor_value": LAST_SENSOR_VALUE,
-        "led_states": LED_STATE,
+        "telemetry": DEVICE_TELEMETRY,
         "logs": logs
     }
 
@@ -185,7 +207,6 @@ def sanitize_iot_filename(filename):
     filename = filename.strip()
     if not filename.endswith('.iot'):
         filename = filename + '.iot'
-    # Rimuove caratteri problematici per il filesystem
     safe_chars = "".join(c for c in filename if c.isalnum() or c in "._-")
     return safe_chars or "app.iot"
 
@@ -246,7 +267,6 @@ def activate_app(filename):
     code = app_data.get("code", "")
     app_name = app_data.get("name", filename[:-4])
 
-    # Se l'app era già attiva, arrestala prima di riavviarla
     if filename in ACTIVE_APPS and ACTIVE_APPS[filename]["status"] == "active":
         stop_app(filename)
 
@@ -272,7 +292,6 @@ def activate_app(filename):
         def is_stopped():
             return stop_event.is_set()
 
-        # Funzione di attesa che risponde immediatamente all'evento di stop
         def safe_sleep(seconds):
             step = 0.1
             elapsed = 0
@@ -294,7 +313,6 @@ def activate_app(filename):
 
         try:
             exec(code, env)
-            # Se termina da sola senza essere stata fermata da STOP, stato = Completed
             if not stop_event.is_set():
                 entry["status"] = "completed"
                 print(f"[App Lifecycle] {app_name} terminata spontaneamente -> Completed")
@@ -310,14 +328,19 @@ def activate_app(filename):
     return {"status": "activated", "app": {"id": filename, "name": app_name, "start_time": start_time_str, "status": "active"}}
 
 def stop_app(filename):
-    """STOP: arresta l'app, fa clean-up e imposta lo stato a stopped"""
+    """STOP: arresta l'app e pulisce i servizi attivi"""
     if filename in ACTIVE_APPS:
         entry = ACTIVE_APPS[filename]
         if entry["status"] == "active":
             entry["stop_event"].set()
             entry["status"] = "stopped"
-            # Pulizia servizi (spegnimento LED di sicurezza)
-            call_atlas("Turn_Off_LEDs")
+
+            # Pulizia dinamica: se ci sono servizi generici di spegnimento/reset scoperti nel DDL, invocali
+            for s in REGISTERED_SERVICES:
+                s_name = s.get("name", "").lower()
+                if any(k in s_name for k in ["turn_off", "turnoff", "reset", "stop_all"]):
+                    call_atlas(s["name"], [], thing_id=s.get("thing", "RPi_1"))
+
             print(f"[App Lifecycle] {entry['name']} arrestata -> stopped")
             return {"status": "stopped"}
         elif entry["status"] == "completed":
@@ -375,16 +398,39 @@ def process_tweet(tweet, source_ip=None):
         if svc_name:
             existing = [s for s in REGISTERED_SERVICES if s["name"] == svc_name and s["thing"] == thing_id]
             if not existing:
-                is_sensor = any(w in svc_name.lower() for w in ["read", "get", "dist", "temp", "sensor"])
+                is_sensor = any(w in svc_name.lower() for w in ["read", "get", "dist", "temp", "sensor", "measure"])
+                svc_entity = tweet.get("Entity ID", "DefaultEntity")
+                svc_type = "Sensor" if is_sensor else "Actuator"
+
                 REGISTERED_SERVICES.append({
                     "name": svc_name,
                     "thing": thing_id,
-                    "entity": tweet.get("Entity ID", "DefaultEntity"),
-                    "type": "Sensor" if is_sensor else "Actuator",
+                    "entity": svc_entity,
+                    "type": svc_type,
                     "inputs": tweet.get("Inputs", 0 if is_sensor else 1),
                     "return": tweet.get("Output", "float" if is_sensor else "void")
                 })
-                print(f"[Discovery] Nuovo Servizio rilevato: {thing_id}.{svc_name}")
+
+                # Inizializza la voce nella telemetria dinamica
+                telemetry_key = f"{thing_id}.{svc_name}"
+                if is_sensor:
+                    DEVICE_TELEMETRY["sensors"][telemetry_key] = {
+                        "thing": thing_id,
+                        "entity": svc_entity,
+                        "service": svc_name,
+                        "value": "--",
+                        "updated_at": "Discovered"
+                    }
+                else:
+                    DEVICE_TELEMETRY["actuators"][telemetry_key] = {
+                        "thing": thing_id,
+                        "entity": svc_entity,
+                        "service": svc_name,
+                        "state": "Ready",
+                        "updated_at": "Discovered"
+                    }
+
+                print(f"[Discovery] Nuovo Servizio rilevato: {thing_id}.{svc_name} [{svc_type}]")
 
     elif "Relationship" in tweet_type:
         if tweet not in DISCOVERED_RELATIONSHIPS:
@@ -462,6 +508,12 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps({'relationships': DISCOVERED_RELATIONSHIPS}).encode())
 
+        elif path == '/api/telemetry':
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(DEVICE_TELEMETRY).encode())
+
         elif path == '/api/meta':
             meta = {
                 "edge_ip": get_local_ip(),
@@ -479,7 +531,6 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.wfile.write(json.dumps(meta).encode())
 
         elif path == '/api/apps':
-            # Lista delle app salvate scansionate dalla working directory
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
@@ -503,18 +554,10 @@ class EdgeHandler(SimpleHTTPRequestHandler):
                 self.wfile.write(json.dumps({'error': 'App file not found'}).encode())
 
         elif path == '/api/apps/status':
-            # Restituisce lo stato per lo Status Panel in basso
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({'running_apps': get_app_statuses()}).encode())
-
-        elif path in ['/api/turn_off', '/api/services/Turn_Off_LEDs']:
-            call_atlas("Turn_Off_LEDs")
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(json.dumps({"status": "ok", "led_states": LED_STATE}).encode())
 
         else:
             super().do_GET()
@@ -545,7 +588,6 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(res).encode())
 
-        # Endpoints App Manager (Requirement 4)
         elif self.path in ['/api/apps/save', '/api/apps/upload']:
             res = save_app_file(body)
             self.send_response(200)

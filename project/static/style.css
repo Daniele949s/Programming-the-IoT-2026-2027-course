@@ -238,15 +238,66 @@ button:hover { background-color: #003d80; }
     color: #fff;
 }
 
-.results-box {
-    background-color: #eef3f7;
+/* Dynamic Telemetry Grid & Cards */
+.telemetry-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
     border-left: 4px solid #0056b3;
-    padding: 8px 12px;
-    font-size: 14px;
+    padding: 12px;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    min-height: 48px;
+    align-items: center;
 }
 
-.results-box p {
+.telemetry-card {
+    background: #ffffff;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    padding: 8px 12px;
+    min-width: 170px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.telemetry-card.sensor {
+    border-top: 3px solid #0056b3;
+}
+
+.telemetry-card.actuator {
+    border-top: 3px solid #28a745;
+}
+
+.telemetry-card-type {
+    font-size: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 2px;
+}
+
+.telemetry-card-name {
+    font-size: 13px;
+    font-weight: bold;
+    color: #333;
+}
+
+.telemetry-card-val {
+    font-size: 18px;
+    font-weight: bold;
+    color: #0056b3;
     margin: 4px 0;
+}
+
+.telemetry-card-val.actuator-val {
+    color: #28a745;
+}
+
+.telemetry-card-meta {
+    font-size: 10px;
+    color: #999;
 }
 
 pre {

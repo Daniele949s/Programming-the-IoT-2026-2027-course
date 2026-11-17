@@ -116,7 +116,6 @@
                         <button id="btn-run" class="btn-primary">Run Once</button>
                         <button id="btn-loop" class="btn-primary">Start Loop</button>
                         <button id="btn-clear" class="btn-secondary">Clear Editor</button>
-                        <button id="btn-stop" class="btn-danger">Turn Off LEDs</button>
                     </div>
 
                     <!-- Blockly Workspace Container -->
@@ -130,13 +129,13 @@
                 </div>
             </div>
 
-            <!-- Results & Logs -->
+            <!-- Dynamic Telemetry & Device States (Totalmente dinamico, slegato da sensori/attuatori specifici) -->
             <div class="section">
-                <h2>Execution Results & Logs</h2>
-                <div class="results-box">
-                    <p><strong>Distance:</strong> <span id="dist-display">--</span> cm</p>
-                    <p><strong>LEDs State:</strong> <span id="led-display">ALL OFF</span></p>
+                <h2>Live Device Telemetry & States</h2>
+                <div id="telemetry-display" class="telemetry-grid">
+                    <div style="color: #777; font-size: 13px;">Waiting for sensor readings or actuator commands...</div>
                 </div>
+
                 <h3>Execution Logs</h3>
                 <pre id="log-output">Dashboard ready. Waiting for execution...</pre>
             </div>

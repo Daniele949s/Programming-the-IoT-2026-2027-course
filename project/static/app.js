@@ -3,7 +3,7 @@ let loopTimer = null;
 const registeredBlockTypes = new Set();
 let discoveredServices = [];
 
-// Stato dell'applicazione attualmente aperta nell'editor
+// Stato dell'applicazione aperta nell'editor
 let currentApp = {
     filename: null,
     name: "New App"
@@ -27,9 +27,11 @@ window.addEventListener('load', () => {
     fetchServices();
     fetchSavedApps();
     fetchAppStatus();
+    fetchTelemetry();
 
-    // Polling periodico per servizi, metadati e stato esecuzione app
+    // Polling periodico per servizi, telemetria e stato esecuzione app
     setInterval(fetchServices, 3000);
+    setInterval(fetchTelemetry, 2000);
     setInterval(fetchAppStatus, 2000);
 
     // Controlli App Manager (Requirement 4)
@@ -45,7 +47,6 @@ window.addEventListener('load', () => {
     document.getElementById('btn-finalize-app').addEventListener('click', () => saveApp(true));
     document.getElementById('btn-run').addEventListener('click', runCode);
     document.getElementById('btn-loop').addEventListener('click', toggleLoop);
-    document.getElementById('btn-stop').addEventListener('click', turnOffLeds);
     document.getElementById('btn-clear').addEventListener('click', clearBlocks);
 });
 
@@ -70,6 +71,7 @@ function initTabs() {
             if (targetId === 'tab-apps') {
                 fetchSavedApps();
                 fetchAppStatus();
+                fetchTelemetry();
                 if (workspace) {
                     setTimeout(() => Blockly.svgResize(workspace), 50);
                 }
@@ -174,16 +176,16 @@ function registerDynamicBlocks(services) {
             registeredBlockTypes.add(blockType);
             hasNewBlocks = true;
 
-            const isSensor = (s.type === 'Sensor' || (s.return && s.return !== 'void') || /read|get|distance|sensor/i.test(serviceName));
+            const isSensor = (s.type === 'Sensor' || (s.return && s.return !== 'void') || /read|get|distance|sensor|temp|measure/i.test(serviceName));
 
             if (isSensor) {
-                // BLOCCO VALORE (Sensore)
+                // BLOCCO VALORE (Sensore generico)
                 const def = {
                     "type": blockType,
                     "message0": `${thingId}.${serviceName}()`,
                     "output": "Number",
                     "colour": 210,
-                    "tooltip": `Calls ${serviceName} on ${thingId} and returns value.`
+                    "tooltip": `Calls ${serviceName} on ${thingId} and returns reading.`
                 };
                 defineBlock(def);
 
@@ -194,33 +196,29 @@ function registerDynamicBlocks(services) {
                     pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
                 }
             } else {
-                // BLOCCO ISTRUZIONE (Attuatore)
-                if (serviceName.includes('Set_LEDs') || serviceName.includes('SetLEDs')) {
+                // BLOCCO ISTRUZIONE (Attuatore generico)
+                const numInputs = s.inputs !== undefined ? s.inputs : (s.num_inputs || 0);
+
+                if (numInputs === 0) {
+                    // Azione senza argomenti
                     const def = {
                         "type": blockType,
-                        "message0": `${thingId}.Set_LEDs( Red: %1 Yellow: %2 Green: %3 )`,
-                        "args0": [
-                            { "type": "field_dropdown", "name": "RED", "options": [["ON", "1"], ["OFF", "0"]] },
-                            { "type": "field_dropdown", "name": "YELLOW", "options": [["ON", "1"], ["OFF", "0"]] },
-                            { "type": "field_dropdown", "name": "GREEN", "options": [["ON", "1"], ["OFF", "0"]] }
-                        ],
+                        "message0": `${thingId}.${serviceName}()`,
                         "previousStatement": null,
                         "nextStatement": null,
                         "colour": 120,
-                        "tooltip": "Sets states for all 3 LEDs simultaneously."
+                        "tooltip": `Executes action ${serviceName}`
                     };
                     defineBlock(def);
 
                     if (pyGen) {
-                        const fn = function(block) {
-                            const r = block.getFieldValue('RED');
-                            const y = block.getFieldValue('YELLOW');
-                            const g = block.getFieldValue('GREEN');
-                            return `${thingId}.Set_LEDs(${r}, ${y}, ${g})\n`;
+                        const fn = function() {
+                            return `${thingId}.${serviceName}()\n`;
                         };
                         pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
                     }
-                } else if (serviceName.includes('LED') && !serviceName.includes('Turn_Off')) {
+                } else if (numInputs === 1) {
+                    // Attuatore con singolo parametro di stato (es. 1 o 0)
                     const def = {
                         "type": blockType,
                         "message0": `${thingId}.${serviceName}( state: %1 )`,
@@ -246,19 +244,33 @@ function registerDynamicBlocks(services) {
                         pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
                     }
                 } else {
+                    // Attuatore multi-parametro (es. Set_LEDs con 3 parametri)
+                    const args = [];
+                    let msg = `${thingId}.${serviceName}(`;
+                    for (let i = 0; i < numInputs; i++) {
+                        args.push({ "type": "field_number", "name": `PARAM_${i}`, "value": 0 });
+                        msg += ` p${i + 1}: %${i + 1}`;
+                        if (i < numInputs - 1) msg += ",";
+                    }
+                    msg += " )";
+
                     const def = {
                         "type": blockType,
-                        "message0": `${thingId}.${serviceName}()`,
+                        "message0": msg,
+                        "args0": args,
                         "previousStatement": null,
                         "nextStatement": null,
-                        "colour": 120,
-                        "tooltip": `Executes action ${serviceName}`
+                        "colour": 120
                     };
                     defineBlock(def);
 
                     if (pyGen) {
-                        const fn = function() {
-                            return `${thingId}.${serviceName}()\n`;
+                        const fn = function(block) {
+                            const vals = [];
+                            for (let i = 0; i < numInputs; i++) {
+                                vals.push(block.getFieldValue(`PARAM_${i}`));
+                            }
+                            return `${thingId}.${serviceName}(${vals.join(', ')})\n`;
                         };
                         pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
                     }
@@ -292,7 +304,7 @@ function updateToolbox() {
 
     discoveredServices.forEach(s => {
         const blockType = `rpi_${s.name.toLowerCase()}`;
-        const isSensor = (s.type === 'Sensor' || (s.return && s.return !== 'void') || /read|get|distance|sensor/i.test(s.name));
+        const isSensor = (s.type === 'Sensor' || (s.return && s.return !== 'void') || /read|get|distance|sensor|temp|measure/i.test(s.name));
 
         if (isSensor) {
             sensorBlocks.push({ "kind": "block", "type": blockType });
@@ -396,10 +408,74 @@ function updateCodePreview() {
 }
 
 // -------------------------------------------------------------
-// 5. APP MANAGER LOGIC (Requirement 4)
+// 5. TELEMETRIA GENERICA E DINAMICA (Slegata da un device specifico)
 // -------------------------------------------------------------
+function fetchTelemetry() {
+    fetch('/api/telemetry')
+        .then(res => res.json())
+        .then(telemetry => {
+            renderTelemetry(telemetry);
+        })
+        .catch(err => console.warn('Telemetry fetch error:', err));
+}
 
-// Visualizzazione e navigazione viste
+function renderTelemetry(telemetry) {
+    const container = document.getElementById('telemetry-display');
+    if (!container) return;
+
+    const sensors = (telemetry && telemetry.sensors) ? Object.values(telemetry.sensors) : [];
+    const actuators = (telemetry && telemetry.actuators) ? Object.values(telemetry.actuators) : [];
+
+    if (sensors.length === 0 && actuators.length === 0) {
+        container.innerHTML = '<div style="color: #777; font-size: 13px;">Waiting for sensor readings or actuator commands...</div>';
+        return;
+    }
+
+    let html = '';
+
+    // Renderizza schede sensori dinamiche
+    sensors.forEach(s => {
+        let valDisplay = s.value;
+        if (typeof valDisplay === 'number') {
+            valDisplay = valDisplay.toFixed(1);
+        }
+        html += `
+            <div class="telemetry-card sensor">
+                <div class="telemetry-card-type">📡 Sensor</div>
+                <div class="telemetry-card-name">${escapeHtml(s.service)}</div>
+                <div class="telemetry-card-val">${escapeHtml(String(valDisplay))}</div>
+                <div class="telemetry-card-meta">${escapeHtml(s.thing)} • ${s.updated_at}</div>
+            </div>
+        `;
+    });
+
+    // Renderizza schede attuatori dinamiche
+    actuators.forEach(a => {
+        let stateStr = formatActuatorState(a.state);
+        html += `
+            <div class="telemetry-card actuator">
+                <div class="telemetry-card-type">💡 Actuator</div>
+                <div class="telemetry-card-name">${escapeHtml(a.service)}</div>
+                <div class="telemetry-card-val actuator-val">${escapeHtml(stateStr)}</div>
+                <div class="telemetry-card-meta">${escapeHtml(a.thing)} • ${a.updated_at}</div>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html;
+}
+
+function formatActuatorState(state) {
+    if (state === 1 || state === "1") return "ON (1)";
+    if (state === 0 || state === "0") return "OFF (0)";
+    if (Array.isArray(state)) return `[ ${state.join(', ')} ]`;
+    if (state === undefined || state === null) return "Triggered";
+    return String(state);
+}
+
+// -------------------------------------------------------------
+// 6. APP MANAGER LOGIC (Requirement 4)
+// -------------------------------------------------------------
 function showManagerView() {
     document.getElementById('apps-manager-view').style.display = 'block';
     document.getElementById('apps-editor-view').style.display = 'none';
@@ -414,7 +490,6 @@ function showEditorView() {
     }
 }
 
-// Avvio di una nuova applicazione
 function startNewApp() {
     currentApp = {
         filename: null,
@@ -428,7 +503,6 @@ function startNewApp() {
     showEditorView();
 }
 
-// Scansione e caricamento delle app salvate
 function fetchSavedApps() {
     fetch('/api/apps')
         .then(res => res.json())
@@ -454,7 +528,6 @@ function fetchSavedApps() {
                 </tr>
             `).join('');
 
-            // Supporto doppio click sulla riga per aprire l'editor (specificato nel Requisito 4)
             tbody.querySelectorAll('tr').forEach(tr => {
                 tr.addEventListener('dblclick', () => {
                     const fname = tr.getAttribute('data-file');
@@ -465,7 +538,6 @@ function fetchSavedApps() {
         .catch(err => console.warn('Error fetching saved apps:', err));
 }
 
-// Carica un'app nell'editor da file locale
 function openAppEditor(filename) {
     fetch(`/api/apps/load?file=${encodeURIComponent(filename)}`)
         .then(res => res.json())
@@ -498,20 +570,17 @@ function openAppEditor(filename) {
         });
 }
 
-// SAVE APP & FINALIZE APP (Requirements 2, 3 e 4)
 function saveApp(isFinalize = false) {
     if (!workspace) return;
 
     let filename = currentApp.filename;
     let name = currentApp.name;
 
-    // Se è una nuova app non ancora salvata, chiedi il nome allo sviluppatore
     if (!filename) {
         const inputName = prompt("Enter App Name (extension .iot will be automatically assigned):", "MyIoTApp");
         if (!inputName || inputName.trim() === "") return;
 
         let clean = inputName.trim();
-        // Regola estensione dal PDF: se l'utente inserisce "name.ext", diventa "name.ext.iot"
         if (!clean.endsWith('.iot')) {
             filename = clean + '.iot';
         } else {
@@ -554,12 +623,10 @@ function saveApp(isFinalize = false) {
     });
 }
 
-// UPLOAD APP (Caricamento di file .iot da disco - Requisito 4)
 function handleAppFileUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
 
-    // Vincolo fondamentale: accetta SOLO file con estensione .iot
     if (!file.name.toLowerCase().endsWith('.iot')) {
         alert("Invalid file type: you can ONLY upload Atlas IoT application files (.iot)!");
         e.target.value = "";
@@ -577,7 +644,6 @@ function handleAppFileUpload(e) {
                 content.name = file.name.replace(/\.iot$/i, '');
             }
 
-            // Invia al server per salvarlo nella working directory
             fetch('/api/apps/upload', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -600,7 +666,6 @@ function handleAppFileUpload(e) {
     e.target.value = "";
 }
 
-// ACTIVATE APP (Ciclo di vita esecuzione - Requisito 4)
 function activateApp(filename) {
     fetch('/api/apps/activate', {
         method: 'POST',
@@ -619,7 +684,6 @@ function activateApp(filename) {
     .catch(err => alert(`Activation failed: ${err.message}`));
 }
 
-// STOP APP (Requisito 4)
 function stopApp(filename) {
     fetch('/api/apps/stop', {
         method: 'POST',
@@ -633,13 +697,12 @@ function stopApp(filename) {
             return;
         }
         document.getElementById('log-output').textContent = `[Lifecycle] Stopped application "${filename}". Services cleaned up.`;
-        document.getElementById('led-display').textContent = 'ALL OFF';
         fetchAppStatus();
+        fetchTelemetry();
     })
     .catch(err => alert(`Stop failed: ${err.message}`));
 }
 
-// DELETE APP (Requisito 4)
 function deleteApp(filename) {
     if (!confirm(`Are you sure you want to permanently delete "${filename}" from IDE and local storage?`)) {
         return;
@@ -663,7 +726,6 @@ function deleteApp(filename) {
     .catch(err => alert(`Delete failed: ${err.message}`));
 }
 
-// STATO DELLO STATUS PANEL IN BASSO (Requisito 4)
 function fetchAppStatus() {
     fetch('/api/apps/status')
         .then(res => res.json())
@@ -703,7 +765,7 @@ function fetchAppStatus() {
 }
 
 // -------------------------------------------------------------
-// 6. ESECUZIONE LIVE DEL CODICE DALL'EDITOR
+// 7. ESECUZIONE LIVE DEL CODICE DALL'EDITOR
 // -------------------------------------------------------------
 function runCode() {
     const code = getGeneratedCode();
@@ -725,15 +787,8 @@ function runCode() {
     })
     .then(res => res.json())
     .then(data => {
-        if (data.sensor_value !== null && data.sensor_value !== undefined && data.sensor_value >= 0) {
-            document.getElementById('dist-display').textContent = data.sensor_value.toFixed(1);
-        }
-        if (data.led_states) {
-            const active = [];
-            if (data.led_states.red) active.push('RED');
-            if (data.led_states.yellow) active.push('YELLOW');
-            if (data.led_states.green) active.push('GREEN');
-            document.getElementById('led-display').textContent = active.length > 0 ? active.join(' + ') : 'ALL OFF';
+        if (data.telemetry) {
+            renderTelemetry(data.telemetry);
         }
         if (data.logs) {
             document.getElementById('log-output').textContent = data.logs.join('\n');
@@ -755,23 +810,6 @@ function toggleLoop() {
         btn.textContent = 'Stop Loop';
         runCode();
     }
-}
-
-function turnOffLeds() {
-    if (loopTimer) {
-        clearInterval(loopTimer);
-        loopTimer = null;
-        document.getElementById('btn-loop').textContent = 'Start Loop';
-    }
-    fetch('/api/turn_off')
-        .then(res => res.json())
-        .then(data => {
-            document.getElementById('led-display').textContent = 'ALL OFF';
-            document.getElementById('log-output').textContent = 'Atlas: Turned off all LEDs.';
-        })
-        .catch(err => {
-            document.getElementById('log-output').textContent = 'Error: ' + err.message;
-        });
 }
 
 function clearBlocks() {
