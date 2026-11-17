@@ -23,21 +23,38 @@
             <button class="tab-btn active" data-tab="tab-apps">Apps</button>
         </div>
 
-        <!-- 1. Things Tab (Placeholder) -->
+        <!-- 1. Things Tab (Requisito 2 del PDF) -->
         <div id="tab-things" class="tab-content">
             <div class="section">
-                <h2>Discovered Atlas Things</h2>
-                <div class="placeholder-box">
-                    <strong>Discovered Things</strong><br>
-                    Information about connected Raspberry Pi nodes will appear here.
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h2 style="margin: 0;">Discovered Atlas Things</h2>
+                    <button id="btn-scan-things" class="btn-sm btn-primary">🔄 Scan / Refresh Space</button>
                 </div>
+                <table id="things-table">
+                    <thead>
+                        <tr>
+                            <th>Thing ID</th>
+                            <th>Thing Name</th>
+                            <th>IP Address</th>
+                            <th>Space ID</th>
+                            <th>Entities</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="things-body">
+                        <tr><td colspan="6" style="text-align:center; color:#777; padding:16px;">Scanning for Atlas Things in smart space VSS...</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
-        <!-- 2. Services Tab (Tabella dei servizi scoperti) -->
+        <!-- 2. Services Tab (Tabella dei servizi scoperti in ordine alfabetico come da PDF) -->
         <div id="tab-services" class="tab-content">
             <div class="section">
-                <h2>Available Services</h2>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h2 style="margin: 0;">Available Services</h2>
+                    <button id="btn-scan-services" class="btn-sm btn-primary">🔄 Scan / Refresh</button>
+                </div>
                 <table id="services-table">
                     <thead>
                         <tr>
@@ -56,13 +73,15 @@
             </div>
         </div>
 
-        <!-- 3. Relationships Tab (Placeholder) -->
+        <!-- 3. Relationships Tab (Requisito 2 del PDF) -->
         <div id="tab-relationships" class="tab-content">
             <div class="section">
                 <h2>Discovered Relationships</h2>
-                <div class="placeholder-box">
-                    <strong>Relationships Explorer</strong><br>
-                    Order-based and Condition-based relationships will appear here.
+                <div id="relationships-container">
+                    <div class="placeholder-box">
+                        <strong>Relationships Explorer</strong><br>
+                        No explicit inter-service relationships announced yet. You can compose Order-based (RUN A THEN B) and Condition-based (IF A DO B ELSE C) relationships using the Blockly Editor in the Apps tab.
+                    </div>
                 </div>
             </div>
         </div>

@@ -1,26 +1,34 @@
 #!/usr/bin/env python3
 
 import os
+import re
 import sys
 import json
 import time
 import socket
-import struct
+import subprocess
 import threading
 import webbrowser
 from urllib.parse import urlparse, parse_qs
 from threading import Timer
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 5001
-RPI_IP = sys.argv[2] if len(sys.argv) > 2 else "127.0.0.1"
+PORT = 5001
+RPI_IP = "127.0.0.1"
+
+# Supporta sia `python3 server.py 5001 <RPI_IP>` sia `python3 server.py <RPI_IP> 5001`
+for arg in sys.argv[1:]:
+    if arg.isdigit():
+        PORT = int(arg)
+    elif "." in arg or arg not in ["localhost", "127.0.0.1"]:
+        RPI_IP = arg
 ATLAS_PORT = 6668
 
 # Directory di lavoro fissa Atlas (Requirement 4)
 APPS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'apps')
 os.makedirs(APPS_DIR, exist_ok=True)
 
-# Strutture dati dinamiche: popolate dai Tweet di Atlas
+# Strutture dati dinamiche: popolate ESCLUSIVAMENTE dai Tweet di Atlas
 DISCOVERED_THINGS = {}
 REGISTERED_SERVICES = []
 DISCOVERED_RELATIONSHIPS = []
@@ -33,15 +41,36 @@ DEVICE_TELEMETRY = {
 
 # Status Panel Lifecycle Manager (si azzera ad ogni riavvio dell'IDE come da PDF)
 ACTIVE_APPS = {}
+EXEC_LOCK = threading.Lock()
+
+def get_all_local_ips():
+    """Restituisce tutti gli indirizzi IPv4 locali non-loopback (es. Wi-Fi en0, Ethernet)"""
+    ips = set()
+    try:
+        out = subprocess.check_output(['ifconfig'], text=True, stderr=subprocess.DEVNULL)
+        for match in re.finditer(r'inet (\d+\.\d+\.\d+\.\d+)', out):
+            ip = match.group(1)
+            if not ip.startswith('127.'):
+                ips.add(ip)
+    except Exception:
+        pass
+    return sorted(ips)
 
 def get_local_ip():
-    """Recupera l'IP locale della macchina Edge"""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("8.8.8.8", 80))
-            return s.getsockname()[0]
-    except Exception:
-        return "127.0.0.1"
+    """Recupera l'IP locale della macchina Edge sulla rete verso il Raspberry/LAN"""
+    targets = [(RPI_IP, ATLAS_PORT)] if RPI_IP not in ["127.0.0.1", "localhost"] else []
+    targets.append(("8.8.8.8", 80))
+    for host, port in targets:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((host, port))
+                ip = s.getsockname()[0]
+                if ip and not ip.startswith("127."):
+                    return ip
+        except Exception:
+            continue
+    all_ips = get_all_local_ips()
+    return all_ips[0] if all_ips else "127.0.0.1"
 
 # -------------------------------------------------------------
 # CHIAMATA AD ATLAS CON CONTROLLI DI VALIDAZIONE RIGOROSI
@@ -69,16 +98,19 @@ def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
     entity_id = found_service.get("entity", "DefaultEntity") if found_service else "DefaultEntity"
     service_type = found_service.get("type", "Actuator") if found_service else "Actuator"
 
+    space_id = DISCOVERED_THINGS.get(thing_id, {}).get("space", "VSS")
     args_repr = ",".join(str(x) for x in inputs)
+    service_inputs_str = f"({args_repr})"
     api_str = f"{service_name}({args_repr})" if inputs else f"{service_name}()"
 
     tweet = {
         "Tweet Type": "Service call",
         "Thing ID": thing_id,
+        "Space ID": space_id,
         "Entity ID": entity_id,
         "Service Name": service_name,
-        "API": api_str,
-        "Inputs": inputs
+        "Service Inputs": service_inputs_str,
+        "API": api_str
     }
 
     # Se è un attuatore (o chiamata con parametri), aggiorna la telemetria dinamica
@@ -97,34 +129,46 @@ def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.settimeout(3.0)
             target_ip = DISCOVERED_THINGS.get(thing_id, {}).get("ip", RPI_IP)
-            s.connect((target_ip, ATLAS_PORT))
+            target_port = int(DISCOVERED_THINGS.get(thing_id, {}).get("port", ATLAS_PORT))
+            s.connect((target_ip, target_port))
             payload = json.dumps(tweet) + "\n"
             s.sendall(payload.encode('utf-8'))
-            raw_data = s.recv(4096).decode('utf-8').strip()
+            raw_data = s.recv(4096).decode('utf-8', errors='ignore').strip('\x00 \r\n\t')
+            print(f"[Atlas Call] {thing_id}.{service_name}{service_inputs_str} -> {raw_data}")
 
             if not raw_data:
                 return {"status": "ok"}
 
             parsed_val = None
             try:
-                data = json.loads(raw_data)
+                s_idx = raw_data.find('{')
+                e_idx = raw_data.rfind('}')
+                json_part = raw_data[s_idx:e_idx + 1] if (s_idx != -1 and e_idx >= s_idx) else raw_data
+                data = json.loads(json_part)
                 if isinstance(data, dict):
-                    for k in ["value", "Value", "Result", "result", "Response", "response"]:
+                    for k in ["Service Result", "value", "Value", "Result", "result", "Response", "response"]:
                         if k in data:
                             parsed_val = data[k]
                             break
-                    if parsed_val is None:
-                        parsed_val = data
+                    if isinstance(parsed_val, str):
+                        val_clean = parsed_val.strip()
+                        if val_clean in ["", "NULL", "null", "No Result", "None", "void"]:
+                            parsed_val = None
+                        else:
+                            try:
+                                parsed_val = float(val_clean)
+                            except ValueError:
+                                parsed_val = val_clean
                 else:
                     parsed_val = data
             except Exception:
                 try:
                     parsed_val = float(raw_data)
                 except ValueError:
-                    parsed_val = raw_data
+                    parsed_val = raw_data if raw_data else None
 
-            # Se il servizio ritorna un valore (sensore), aggiorna la telemetria dinamica
-            if parsed_val is not None:
+            # Se il servizio è un sensore e ritorna un valore, aggiorna la telemetria dinamica
+            if parsed_val is not None and service_type == "Sensor":
                 DEVICE_TELEMETRY["sensors"][telemetry_key] = {
                     "thing": thing_id,
                     "entity": entity_id,
@@ -134,6 +178,8 @@ def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
                 }
                 return {"status": "ok", "value": parsed_val}
 
+            if parsed_val is not None:
+                return {"status": "ok", "value": parsed_val}
             return {"status": "ok"}
 
     except Exception as e:
@@ -190,7 +236,8 @@ def execute_app_code(code):
     }
 
     try:
-        exec(code, env)
+        with EXEC_LOCK:
+            exec(code, env)
     except Exception as e:
         logs.append(f"[Execution Error]: {e}")
 
@@ -327,6 +374,28 @@ def activate_app(filename):
     print(f"[App Lifecycle] {app_name} attivata alle {start_time_str} -> active")
     return {"status": "activated", "app": {"id": filename, "name": app_name, "start_time": start_time_str, "status": "active"}}
 
+def cleanup_discovered_actuators():
+    """Pulizia dinamica degli attuatori attivi alla fermata dell'esecuzione/app"""
+    with EXEC_LOCK:
+        bulk_reset_called = False
+        for s in REGISTERED_SERVICES:
+            s_name = s.get("name", "").lower()
+            if s.get("type") == "Actuator" and s.get("inputs", 0) == 0 and any(k in s_name for k in ["turn_off", "turnoff", "reset", "stop_all", "off"]):
+                call_atlas(s["name"], [], thing_id=s.get("thing", "RPi_1"))
+                bulk_reset_called = True
+
+        for key, info in list(DEVICE_TELEMETRY.get("actuators", {}).items()):
+            state = info.get("state")
+            if state not in [0, "0", "Ready", "OFF (0)"]:
+                svc_name = info.get("service")
+                thing_id = info.get("thing", "RPi_1")
+                svc_meta = next((s for s in REGISTERED_SERVICES if s.get("name") == svc_name and s.get("thing") == thing_id), None)
+                if not bulk_reset_called and svc_meta and svc_meta.get("inputs") == 1:
+                    call_atlas(svc_name, [0], thing_id=thing_id)
+                else:
+                    info["state"] = "OFF (0)" if bulk_reset_called else "Ready"
+                    info["updated_at"] = time.strftime("%H:%M:%S")
+
 def stop_app(filename):
     """STOP: arresta l'app e pulisce i servizi attivi"""
     if filename in ACTIVE_APPS:
@@ -334,15 +403,13 @@ def stop_app(filename):
         if entry["status"] == "active":
             entry["stop_event"].set()
             entry["status"] = "stopped"
+            if "thread" in entry and entry["thread"].is_alive():
+                entry["thread"].join(timeout=2.0)
 
-            # Pulizia dinamica: se ci sono servizi generici di spegnimento/reset scoperti nel DDL, invocali
-            for s in REGISTERED_SERVICES:
-                s_name = s.get("name", "").lower()
-                if any(k in s_name for k in ["turn_off", "turnoff", "reset", "stop_all"]):
-                    call_atlas(s["name"], [], thing_id=s.get("thing", "RPi_1"))
+            cleanup_discovered_actuators()
 
             print(f"[App Lifecycle] {entry['name']} arrestata -> stopped")
-            return {"status": "stopped"}
+            return {"status": "stopped", "telemetry": DEVICE_TELEMETRY}
         elif entry["status"] == "completed":
             return {"error": "L'app è già terminata spontaneamente (Completed)"}
     return {"status": "inactive"}
@@ -380,62 +447,123 @@ def process_tweet(tweet, source_ip=None):
     tweet_type = tweet.get("Tweet Type") or tweet.get("tweet_type") or tweet.get("Type") or ""
     thing_id = tweet.get("Thing ID") or tweet.get("Thing_ATID") or tweet.get("thing_id") or "RPi_1"
 
-    if source_ip and thing_id not in DISCOVERED_THINGS:
+    tweet_ip = tweet.get("IP") or source_ip
+    if tweet_ip:
         global RPI_IP
-        RPI_IP = source_ip
+        RPI_IP = tweet_ip
 
-    if any(k in tweet_type for k in ["Identity", "Thing"]):
+    if thing_id not in DISCOVERED_THINGS:
         DISCOVERED_THINGS[thing_id] = {
             "thing_id": thing_id,
-            "name": tweet.get("Name") or tweet.get("Thing_Name", thing_id),
-            "ip": source_ip or tweet.get("IP", RPI_IP),
-            "space": tweet.get("Space ID", "VSS")
+            "name": thing_id,
+            "ip": tweet_ip or RPI_IP,
+            "port": ATLAS_PORT,
+            "space": tweet.get("Space ID", "VSS"),
+            "entities": []
         }
-        print(f"[Discovery] Thing rilevato: {thing_id} ({DISCOVERED_THINGS[thing_id]['ip']})")
+    else:
+        if tweet_ip:
+            DISCOVERED_THINGS[thing_id]["ip"] = tweet_ip
+        if tweet.get("Space ID"):
+            DISCOVERED_THINGS[thing_id]["space"] = tweet.get("Space ID")
+
+    if any(k in tweet_type for k in ["Identity", "Thing"]):
+        if "Entity" in tweet_type:
+            entity_id = tweet.get("ID") or tweet.get("Entity ID") or ""
+            entity_name = tweet.get("Name") or entity_id
+            if entity_id:
+                existing_ent = next((e for e in DISCOVERED_THINGS[thing_id]["entities"] if e.get("id") == entity_id), None)
+                if not existing_ent:
+                    DISCOVERED_THINGS[thing_id]["entities"].append({
+                        "id": entity_id,
+                        "name": entity_name,
+                        "type": tweet.get("Type", "Built-In")
+                    })
+        elif "Language" in tweet_type:
+            if tweet.get("Port"):
+                try:
+                    DISCOVERED_THINGS[thing_id]["port"] = int(tweet.get("Port"))
+                except ValueError:
+                    pass
+        else:
+            # Identity_Thing
+            if tweet.get("Thing_Name") or tweet.get("Name"):
+                DISCOVERED_THINGS[thing_id]["name"] = tweet.get("Thing_Name") or tweet.get("Name")
+
+        print(f"[Discovery] {tweet_type} aggiornato: {thing_id} ({DISCOVERED_THINGS[thing_id]['ip']})")
 
     elif "Service" in tweet_type:
         svc_name = tweet.get("Name") or tweet.get("Service Name")
         if svc_name:
-            existing = [s for s in REGISTERED_SERVICES if s["name"] == svc_name and s["thing"] == thing_id]
-            if not existing:
-                is_sensor = any(w in svc_name.lower() for w in ["read", "get", "dist", "temp", "sensor", "measure"])
-                svc_entity = tweet.get("Entity ID", "DefaultEntity")
-                svc_type = "Sensor" if is_sensor else "Actuator"
+            svc_entity = tweet.get("Entity ID", "DefaultEntity")
+            is_sensor = (tweet.get("Type") == "Report") or any(w in svc_name.lower() for w in ["read", "get", "dist", "temp", "sensor", "measure"])
+            svc_type = "Sensor" if is_sensor else "Actuator"
 
+            api_str = tweet.get("API", "")
+            if ":[NULL]:" in api_str or ":[ NULL ]:" in api_str:
+                num_inputs = 0
+            elif ":[" in api_str and "]:" in api_str:
+                input_part = api_str.split(":[")[1].split("]:")[0].strip()
+                if not input_part or input_part == "NULL":
+                    num_inputs = 0
+                else:
+                    parts = [p.strip() for p in input_part.split(",") if p.strip() and p.strip() != "NULL"]
+                    stars = [p for p in parts if p.startswith("*") and p.endswith("*")]
+                    num_inputs = len(stars) if stars else max(1, len(parts) // 2)
+            else:
+                num_inputs = tweet.get("Inputs", 0 if is_sensor else (1 if "set" in svc_name.lower() else 0))
+
+            out_type = tweet.get("Output", "int" if (is_sensor and "int" in api_str.lower()) else ("float" if is_sensor else "void"))
+
+            existing = next((s for s in REGISTERED_SERVICES if s["name"] == svc_name and s["thing"] == thing_id), None)
+            if existing:
+                existing["entity"] = svc_entity
+                existing["type"] = svc_type
+                existing["inputs"] = num_inputs
+                existing["return"] = out_type
+            else:
                 REGISTERED_SERVICES.append({
                     "name": svc_name,
                     "thing": thing_id,
                     "entity": svc_entity,
                     "type": svc_type,
-                    "inputs": tweet.get("Inputs", 0 if is_sensor else 1),
-                    "return": tweet.get("Output", "float" if is_sensor else "void")
+                    "inputs": num_inputs,
+                    "return": out_type
                 })
 
-                # Inizializza la voce nella telemetria dinamica
-                telemetry_key = f"{thing_id}.{svc_name}"
-                if is_sensor:
-                    DEVICE_TELEMETRY["sensors"][telemetry_key] = {
-                        "thing": thing_id,
-                        "entity": svc_entity,
-                        "service": svc_name,
-                        "value": "--",
-                        "updated_at": "Discovered"
-                    }
-                else:
-                    DEVICE_TELEMETRY["actuators"][telemetry_key] = {
-                        "thing": thing_id,
-                        "entity": svc_entity,
-                        "service": svc_name,
-                        "state": "Ready",
-                        "updated_at": "Discovered"
-                    }
+            telemetry_key = f"{thing_id}.{svc_name}"
+            if is_sensor and telemetry_key not in DEVICE_TELEMETRY["sensors"]:
+                DEVICE_TELEMETRY["sensors"][telemetry_key] = {
+                    "thing": thing_id,
+                    "entity": svc_entity,
+                    "service": svc_name,
+                    "value": "--",
+                    "updated_at": "Discovered"
+                }
+            elif not is_sensor and telemetry_key not in DEVICE_TELEMETRY["actuators"]:
+                DEVICE_TELEMETRY["actuators"][telemetry_key] = {
+                    "thing": thing_id,
+                    "entity": svc_entity,
+                    "service": svc_name,
+                    "state": "Ready",
+                    "updated_at": "Discovered"
+                }
 
-                print(f"[Discovery] Nuovo Servizio rilevato: {thing_id}.{svc_name} [{svc_type}]")
+            print(f"[Discovery] Servizio registrato: {thing_id}.{svc_name} [{svc_type}] (Inputs: {num_inputs})")
 
     elif "Relationship" in tweet_type:
         if tweet not in DISCOVERED_RELATIONSHIPS:
             DISCOVERED_RELATIONSHIPS.append(tweet)
             print(f"[Discovery] Nuova Relazione rilevata: {tweet}")
+
+def parse_atlas_json(raw):
+    """Parsa il JSON di un tweet Atlas gestendo eventuali virgolette non escaped nei campi API (es. ["state",int, NULL])"""
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        fixed = re.sub(r':\[([^\]]*)\]:', lambda m: ':[' + m.group(1).replace('"', '') + ']:', raw)
+        fixed = re.sub(r':\(([^)]*)\)', lambda m: ':(' + m.group(1).replace('"', '') + ')', fixed)
+        return json.loads(fixed)
 
 def start_multicast_listener():
     """Thread in background che ascolta i tweet multicast di Atlas (232.1.1.1:1235)"""
@@ -450,19 +578,39 @@ def start_multicast_listener():
             except AttributeError:
                 pass
             sock.bind(('', MULTICAST_PORT))
-            mreq = struct.pack("4sl", socket.inet_aton(MULTICAST_GROUP), socket.INADDR_ANY)
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
-            print(f"[Tweet Listener] In ascolto sui tweet Atlas ({MULTICAST_GROUP}:{MULTICAST_PORT})...")
 
-            while True:
-                data, addr = sock.recvfrom(4096)
+            # Unisciti al gruppo multicast su tutte le interfacce locali (essenziale su macOS!) + 0.0.0.0
+            joined_ifaces = []
+            candidate_ips = list(dict.fromkeys(get_all_local_ips() + [get_local_ip(), '0.0.0.0']))
+            for iface_ip in candidate_ips:
+                if not iface_ip or iface_ip.startswith('127.'):
+                    continue
                 try:
-                    tweet = json.loads(data.decode('utf-8'))
-                    process_tweet(tweet, addr[0])
+                    mreq = socket.inet_aton(MULTICAST_GROUP) + socket.inet_aton(iface_ip)
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+                    joined_ifaces.append(iface_ip)
                 except Exception:
                     pass
+
+            print(f"[Tweet Listener] In ascolto sui tweet Atlas ({MULTICAST_GROUP}:{MULTICAST_PORT}) su interfacce: {joined_ifaces}")
+
+            while True:
+                data, addr = sock.recvfrom(8192)
+                raw_str = data.decode('utf-8', errors='ignore').strip('\x00 \r\n\t')
+                print(f"[Tweet Listener] Pacchetto UDP ricevuto da {addr[0]}:{addr[1]} ({len(data)} bytes)")
+                try:
+                    s_idx = raw_str.find('{')
+                    e_idx = raw_str.rfind('}')
+                    if s_idx != -1 and e_idx != -1 and e_idx >= s_idx:
+                        clean_json = raw_str[s_idx:e_idx + 1]
+                        tweet = parse_atlas_json(clean_json)
+                        process_tweet(tweet, addr[0])
+                    else:
+                        print(f"[Tweet Listener Warning] Formato non riconosciuto da {addr[0]}: {raw_str[:120]}")
+                except Exception as e:
+                    print(f"[Tweet Listener Warning] Errore parsing JSON da {addr[0]}: {e} | Raw: {raw_str[:120]}")
         except Exception as e:
-            print(f"[Tweet Listener Info] Multicast non attivo ({e}). Ascolto via /api/register attivo.")
+            print(f"[Tweet Listener Error] Multicast non attivo ({e}).")
 
     t = threading.Thread(target=listen, daemon=True)
     t.start()
@@ -491,10 +639,11 @@ class EdgeHandler(SimpleHTTPRequestHandler):
         query = parse_qs(parsed_url.query)
 
         if path == '/api/services':
+            sorted_svcs = sorted(REGISTERED_SERVICES, key=lambda s: (s.get('thing', ''), s.get('name', '').lower()))
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(json.dumps({'services': REGISTERED_SERVICES}).encode())
+            self.wfile.write(json.dumps({'services': sorted_svcs}).encode())
 
         elif path == '/api/things':
             self.send_response(200)
@@ -616,6 +765,13 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(res).encode())
 
+        elif self.path == '/api/stop_loop':
+            cleanup_discovered_actuators()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"status": "stopped", "telemetry": DEVICE_TELEMETRY}).encode())
+
 def open_dashboard():
     """Apre automaticamente il browser alla dashboard web"""
     url = f"http://localhost:{PORT}"
@@ -623,13 +779,15 @@ def open_dashboard():
     webbrowser.open_new(url)
 
 if __name__ == '__main__':
+    # Avvia il thread di ascolto tweet UDP multicast (232.1.1.1:1235)
     start_multicast_listener()
 
     server = HTTPServer(('0.0.0.0', PORT), EdgeHandler)
     print("=" * 60)
     print(f"Atlas IoT Edge Server avviato su http://localhost:{PORT}")
     print(f"IP locale nodo Edge:    {get_local_ip()}")
-    print(f"Atlas Working Dir:       {APPS_DIR}")
+    print(f"IP Raspberry Pi target: {RPI_IP}:{ATLAS_PORT}")
+    print(f"Atlas Working Dir:      {APPS_DIR}")
     print("=" * 60)
 
     # Scansione iniziale all'avvio (Requirement 4)

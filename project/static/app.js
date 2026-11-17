@@ -1,5 +1,7 @@
 let workspace = null;
 let loopTimer = null;
+let loopRunning = false;
+let currentExecPromise = null;
 const registeredBlockTypes = new Set();
 let discoveredServices = [];
 
@@ -24,13 +26,15 @@ window.addEventListener('load', () => {
     initTabs();
     initBlockly();
     fetchMeta();
+    fetchThings();
     fetchServices();
     fetchSavedApps();
     fetchAppStatus();
     fetchTelemetry();
 
-    // Polling periodico per servizi, telemetria e stato esecuzione app
+    // Polling periodico per cose, servizi, telemetria e stato esecuzione app
     setInterval(fetchServices, 3000);
+    setInterval(fetchThings, 5000);
     setInterval(fetchTelemetry, 2000);
     setInterval(fetchAppStatus, 2000);
 
@@ -41,6 +45,12 @@ window.addEventListener('load', () => {
     });
     document.getElementById('app-file-input').addEventListener('change', handleAppFileUpload);
     document.getElementById('btn-back-to-apps').addEventListener('click', showManagerView);
+
+    // Scan / Refresh buttons
+    const btnScanThings = document.getElementById('btn-scan-things');
+    if (btnScanThings) btnScanThings.addEventListener('click', triggerScan);
+    const btnScanServices = document.getElementById('btn-scan-services');
+    if (btnScanServices) btnScanServices.addEventListener('click', triggerScan);
 
     // Controlli Editor (Requirements 2 e 3)
     document.getElementById('btn-save-app').addEventListener('click', () => saveApp(false));
@@ -68,7 +78,11 @@ function initTabs() {
                 targetContent.classList.add('active');
             }
 
-            if (targetId === 'tab-apps') {
+            if (targetId === 'tab-things') {
+                fetchThings();
+            } else if (targetId === 'tab-services') {
+                fetchServices();
+            } else if (targetId === 'tab-apps') {
                 fetchSavedApps();
                 fetchAppStatus();
                 fetchTelemetry();
@@ -81,8 +95,43 @@ function initTabs() {
 }
 
 // -------------------------------------------------------------
-// 2. RECUPERO METADATI SPACE
+// 2. RECUPERO METADATI SPACE & SCAN TRIGGER
 // -------------------------------------------------------------
+function triggerScan() {
+    fetchMeta();
+    fetchThings();
+    fetchServices();
+}
+
+function fetchThings() {
+    fetch('/api/things')
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('things-body');
+            if (!tbody) return;
+            const things = data.things || [];
+            if (things.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#777; padding:16px;">Scanning for Atlas Things in smart space VSS...</td></tr>';
+                return;
+            }
+            tbody.innerHTML = things.map(t => {
+                const entitiesStr = (t.entities && t.entities.length > 0)
+                    ? t.entities.map(e => `${e.name || e.id} (${e.id})`).join(', ')
+                    : '--';
+                return `
+                    <tr>
+                        <td><b>${escapeHtml(t.thing_id)}</b></td>
+                        <td>${escapeHtml(t.name)}</td>
+                        <td><code>${escapeHtml(t.ip || '--')}</code></td>
+                        <td><span class="meta-badge">${escapeHtml(t.space || 'VSS')}</span></td>
+                        <td>${escapeHtml(entitiesStr)}</td>
+                        <td><span class="badge badge-active">Connected</span></td>
+                    </tr>
+                `;
+            }).join('');
+        })
+        .catch(err => console.warn('Error fetching things:', err));
+}
 function fetchMeta() {
     fetch('/api/meta')
         .then(res => res.json())
@@ -477,6 +526,9 @@ function formatActuatorState(state) {
 // 6. APP MANAGER LOGIC (Requirement 4)
 // -------------------------------------------------------------
 function showManagerView() {
+    if (loopRunning) {
+        stopEditorLoop(true);
+    }
     document.getElementById('apps-manager-view').style.display = 'block';
     document.getElementById('apps-editor-view').style.display = 'none';
     fetchSavedApps();
@@ -772,15 +824,13 @@ function runCode() {
 
     if (!code) {
         document.getElementById('log-output').textContent = "[ERROR] Workspace is empty. Drag some blocks into the editor.";
-        if (loopTimer) {
-            clearInterval(loopTimer);
-            loopTimer = null;
-            document.getElementById('btn-loop').textContent = 'Start Loop';
+        if (loopRunning) {
+            stopEditorLoop(false);
         }
-        return;
+        return Promise.resolve();
     }
 
-    fetch('/api/execute', {
+    currentExecPromise = fetch('/api/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code })
@@ -796,19 +846,58 @@ function runCode() {
     })
     .catch(err => {
         document.getElementById('log-output').textContent = 'Error: ' + err.message;
+    })
+    .finally(() => {
+        currentExecPromise = null;
     });
+
+    return currentExecPromise;
+}
+
+function scheduleLoopTick() {
+    if (!loopRunning) return;
+    runCode().then(() => {
+        if (loopRunning) {
+            loopTimer = setTimeout(scheduleLoopTick, 600);
+        }
+    });
+}
+
+function stopEditorLoop(cleanup = true) {
+    loopRunning = false;
+    if (loopTimer) {
+        clearTimeout(loopTimer);
+        loopTimer = null;
+    }
+    const btn = document.getElementById('btn-loop');
+    if (btn) btn.textContent = 'Start Loop';
+
+    if (cleanup) {
+        const pending = currentExecPromise || Promise.resolve();
+        pending.finally(() => {
+            fetch('/api/stop_loop', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.telemetry) renderTelemetry(data.telemetry);
+                document.getElementById('log-output').textContent = '[Loop Stopped] Execution stopped and active actuators reset.';
+            })
+            .catch(err => console.warn('Cleanup error:', err));
+        });
+    }
 }
 
 function toggleLoop() {
     const btn = document.getElementById('btn-loop');
-    if (loopTimer) {
-        clearInterval(loopTimer);
-        loopTimer = null;
-        btn.textContent = 'Start Loop';
+    if (loopRunning) {
+        stopEditorLoop(true);
     } else {
-        loopTimer = setInterval(runCode, 600);
+        loopRunning = true;
         btn.textContent = 'Stop Loop';
-        runCode();
+        scheduleLoopTick();
     }
 }
 
