@@ -26,6 +26,15 @@ window.addEventListener('load', () => {
     document.getElementById('btn-loop').addEventListener('click', toggleLoop);
     document.getElementById('btn-stop').addEventListener('click', turnOffLeds);
     document.getElementById('btn-clear').addEventListener('click', clearBlocks);
+    
+    const simBtn = document.getElementById('btn-simulate');
+    if (simBtn) {
+        simBtn.addEventListener('click', () => {
+            fetch('/api/simulate_discovery', { method: 'POST' })
+                .then(res => res.json())
+                .then(() => fetchServices());
+        });
+    }
 });
 
 // 1. Gestione Tab (Requisito 2 del PDF)
@@ -338,7 +347,7 @@ function fetchServices() {
             discoveredServices = services;
 
             if (services.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6">No services registered yet. Ensure Atlas is running on RPi.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#777; padding:16px;">Scanning for Atlas tweets in smart space VSS... Waiting for RPi to announce services.</td></tr>';
                 return;
             }
 
@@ -438,7 +447,7 @@ function turnOffLeds() {
     fetch('/api/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: 'CALL RPi_1.Turn_Off_LEDs()' })
+        body: JSON.stringify({ code: 'RPi_1.Turn_Off_LEDs()' })
     })
     .then(res => res.json())
     .then(data => {

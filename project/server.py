@@ -5,6 +5,8 @@ import sys
 import json
 import time
 import socket
+import struct
+import threading
 import webbrowser
 from threading import Timer
 from http.server import HTTPServer, SimpleHTTPRequestHandler
@@ -13,67 +15,13 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 5001
 RPI_IP = sys.argv[2] if len(sys.argv) > 2 else "127.0.0.1"
 ATLAS_PORT = 6668
 
-# Mappatura dei servizi e delle entità come definite in Atlas_IoTDDL.xml
-SERVICE_ENTITIES = {
-    "Read_Distance": "Sensor",
-    "Boot_Diagnostics": "TrafficLightPanel",
-    "Set_Red_LED": "TrafficLightPanel",
-    "Set_Yellow_LED": "TrafficLightPanel",
-    "Set_Green_LED": "TrafficLightPanel",
-    "Turn_Off_LEDs": "TrafficLightPanel",
-    "Set_LEDs": "TrafficLightPanel"
-}
-
-# Servizi offerti dall'Atlas Thing (pre-popolati dalla DDL)
-REGISTERED_SERVICES = [
-    {"name": "Read_Distance", "thing": "RPi_1", "entity": "Sensor", "type": "Sensor", "inputs": 0, "return": "int"},
-    {"name": "Boot_Diagnostics", "thing": "RPi_1", "entity": "TrafficLightPanel", "type": "Actuator", "inputs": 0, "return": "void"},
-    {"name": "Set_Red_LED", "thing": "RPi_1", "entity": "TrafficLightPanel", "type": "Actuator", "inputs": 1, "return": "void"},
-    {"name": "Set_Yellow_LED", "thing": "RPi_1", "entity": "TrafficLightPanel", "type": "Actuator", "inputs": 1, "return": "void"},
-    {"name": "Set_Green_LED", "thing": "RPi_1", "entity": "TrafficLightPanel", "type": "Actuator", "inputs": 1, "return": "void"},
-    {"name": "Turn_Off_LEDs", "thing": "RPi_1", "entity": "TrafficLightPanel", "type": "Actuator", "inputs": 0, "return": "void"},
-    {"name": "Set_LEDs", "thing": "RPi_1", "entity": "TrafficLightPanel", "type": "Actuator", "inputs": 3, "return": "void"}
-]
+# Strutture dati dinamiche: partono COMPLETAMENTE VUOTE e vengono popolate dai Tweet di Atlas
+DISCOVERED_THINGS = {}
+REGISTERED_SERVICES = []
+DISCOVERED_RELATIONSHIPS = []
 
 LED_STATE = {"red": 0, "yellow": 0, "green": 0}
 LAST_SENSOR_VALUE = None
-
-class RPiProxy:
-    """Oggetto esposto al codice Python per interagire con i servizi Atlas"""
-    def __init__(self, logs):
-        self.logs = logs
-
-    def Read_Distance(self):
-        res = exec_call("RPi_1.Read_Distance()")
-        val = float(res.get("value", -1))
-        global LAST_SENSOR_VALUE
-        LAST_SENSOR_VALUE = val
-        self.logs.append(f"Atlas: Read_Distance() -> {val} cm")
-        return val
-
-    def Boot_Diagnostics(self):
-        self.logs.append("Atlas: Boot_Diagnostics()")
-        return exec_call("RPi_1.Boot_Diagnostics()")
-
-    def Set_Red_LED(self, state=1):
-        self.logs.append(f"Atlas: Set_Red_LED({state})")
-        return exec_call(f"RPi_1.Set_Red_LED({state})")
-
-    def Set_Yellow_LED(self, state=1):
-        self.logs.append(f"Atlas: Set_Yellow_LED({state})")
-        return exec_call(f"RPi_1.Set_Yellow_LED({state})")
-
-    def Set_Green_LED(self, state=1):
-        self.logs.append(f"Atlas: Set_Green_LED({state})")
-        return exec_call(f"RPi_1.Set_Green_LED({state})")
-
-    def Turn_Off_LEDs(self):
-        self.logs.append("Atlas: Turn_Off_LEDs()")
-        return exec_call("RPi_1.Turn_Off_LEDs()")
-
-    def Set_LEDs(self, red=0, yellow=0, green=0):
-        self.logs.append(f"Atlas: Set_LEDs({red}, {yellow}, {green})")
-        return exec_call(f"RPi_1.Set_LEDs({red}, {yellow}, {green})")
 
 def get_local_ip():
     """Recupera l'IP locale della macchina Edge"""
@@ -84,15 +32,33 @@ def get_local_ip():
     except Exception:
         return "127.0.0.1"
 
-def call_atlas(service_name, inputs=None, entity_id=None, thing_id="RPi_1"):
+def update_led_state(service_name, inputs):
+    """Aggiorna lo stato dei LED per il rendering visivo sulla dashboard"""
+    name_lower = service_name.lower()
+    if "turn_off" in name_lower or "turnoff" in name_lower:
+        LED_STATE["red"] = LED_STATE["yellow"] = LED_STATE["green"] = 0
+    elif "red" in name_lower and inputs:
+        LED_STATE["red"] = int(inputs[0])
+    elif "yellow" in name_lower and inputs:
+        LED_STATE["yellow"] = int(inputs[0])
+    elif "green" in name_lower and inputs:
+        LED_STATE["green"] = int(inputs[0])
+    elif "set_leds" in name_lower and len(inputs) >= 3:
+        LED_STATE["red"], LED_STATE["yellow"], LED_STATE["green"] = int(inputs[0]), int(inputs[1]), int(inputs[2])
+
+def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
     """Invia un tweet di Service Call via socket TCP ad Atlas Middleware (porta 6668)"""
     if inputs is None:
         inputs = []
     elif not isinstance(inputs, list):
         inputs = [inputs]
 
-    if entity_id is None:
-        entity_id = SERVICE_ENTITIES.get(service_name, "TrafficLightPanel")
+    # Trova dinamicamente l'Entity ID associata al servizio dai servizi scoperti
+    entity_id = "DefaultEntity"
+    for s in REGISTERED_SERVICES:
+        if s.get("name") == service_name and s.get("thing", thing_id) == thing_id:
+            entity_id = s.get("entity", "DefaultEntity")
+            break
 
     args_repr = ",".join(str(x) for x in inputs)
     api_str = f"{service_name}({args_repr})" if inputs else f"{service_name}()"
@@ -106,10 +72,13 @@ def call_atlas(service_name, inputs=None, entity_id=None, thing_id="RPi_1"):
         "Inputs": inputs
     }
 
+    update_led_state(service_name, inputs)
+
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.settimeout(3.0)
-            s.connect((RPI_IP, ATLAS_PORT))
+            target_ip = DISCOVERED_THINGS.get(thing_id, {}).get("ip", RPI_IP)
+            s.connect((target_ip, ATLAS_PORT))
             payload = json.dumps(tweet) + "\n"
             s.sendall(payload.encode('utf-8'))
             raw_data = s.recv(4096).decode('utf-8').strip()
@@ -131,141 +100,153 @@ def call_atlas(service_name, inputs=None, entity_id=None, thing_id="RPi_1"):
                 except ValueError:
                     return {"status": "ok", "response": raw_data}
     except Exception as e:
-        print(f"[Atlas Error] Chiamata a {service_name} su {RPI_IP}:{ATLAS_PORT} fallita: {e}")
+        print(f"[Atlas Error] Chiamata a {thing_id}.{service_name} fallita: {e}")
         return {"error": str(e)}
 
-def exec_call(call_str):
-    """Esegue una singola chiamata a un servizio Atlas"""
-    call_str = call_str.strip()
-    if '(' not in call_str:
-        return {}
+# -------------------------------------------------------------
+# 2. PROXY COMPLETAMENTE DINAMICO: Nessun metodo hardcoded!
+# -------------------------------------------------------------
+class RPiProxy:
+    """Intercetta a runtime qualsiasi metodo chiamato dal codice generato da Blockly"""
+    def __init__(self, thing_id, logs):
+        self._thing_id = thing_id
+        self._logs = logs
 
-    name = call_str.split('(')[0].split('.')[-1].strip()
-    args_str = call_str.split('(')[1].rstrip(')').strip()
+    def __getattr__(self, service_name):
+        def dynamic_service_caller(*args):
+            args_str = ", ".join(str(a) for a in args)
+            self._logs.append(f"Atlas Call: {self._thing_id}.{service_name}({args_str})")
+            
+            res = call_atlas(service_name, list(args), thing_id=self._thing_id)
+            
+            # Se Atlas ritorna un valore numerico (es. per Read_Distance o sensori futuri)
+            val = None
+            if isinstance(res, dict) and "value" in res:
+                val = res["value"]
+            elif not isinstance(res, dict):
+                val = res
+            
+            if val is not None:
+                global LAST_SENSOR_VALUE
+                try:
+                    LAST_SENSOR_VALUE = float(val)
+                except (ValueError, TypeError):
+                    pass
+                self._logs.append(f"  -> Result: {val}")
+                return val
+            return res
+        return dynamic_service_caller
 
-    vals = []
-    if args_str:
-        try:
-            vals = [int(x.strip()) for x in args_str.split(',') if x.strip()]
-        except ValueError:
-            vals = [args_str.strip()]
-
-    # Gestione specifica dei servizi dei LED e sensori
-    if 'Set_LEDs' in name or 'SetLEDs' in name:
-        if len(vals) >= 3:
-            LED_STATE["red"], LED_STATE["yellow"], LED_STATE["green"] = vals[0], vals[1], vals[2]
-            call_atlas('Set_Red_LED', [vals[0]])
-            call_atlas('Set_Yellow_LED', [vals[1]])
-            return call_atlas('Set_Green_LED', [vals[2]])
-    elif 'Set_Red_LED' in name or 'Red' in name:
-        val = vals[0] if vals else 1
-        LED_STATE["red"] = val
-        return call_atlas('Set_Red_LED', [val])
-    elif 'Set_Yellow_LED' in name or 'Yellow' in name:
-        val = vals[0] if vals else 1
-        LED_STATE["yellow"] = val
-        return call_atlas('Set_Yellow_LED', [val])
-    elif 'Set_Green_LED' in name or 'Green' in name:
-        val = vals[0] if vals else 1
-        LED_STATE["green"] = val
-        return call_atlas('Set_Green_LED', [val])
-    elif 'Turn_Off' in name or 'TurnOff' in name:
-        LED_STATE["red"] = LED_STATE["yellow"] = LED_STATE["green"] = 0
-        return call_atlas('Turn_Off_LEDs', [])
-    elif 'Boot_Diagnostics' in name:
-        return call_atlas('Boot_Diagnostics', [])
-    elif 'Read_Distance' in name or 'Distance' in name:
-        return call_atlas('Read_Distance', [])
-
-    return call_atlas(name, vals)
-
-def run_ide_rule(code):
-    """Interpreta ed esegue sia le regole DSL che il codice Python generato da Blockly"""
-    global LAST_SENSOR_VALUE
+# -------------------------------------------------------------
+# 3. ESECUZIONE DIRETTA DEL CODICE PYTHON GENERATO DA BLOCKLY
+# (Nessun parsing manuale di stringhe / IF / DO)
+# -------------------------------------------------------------
+def execute_app_code(code):
+    """Esegue direttamente il codice Python generato da Blockly in un ambiente sandbox dinamico"""
     logs = []
-    dist_val = None
-    code_str = code.strip()
+    global LAST_SENSOR_VALUE
 
-    # Se è codice Python generato da Blockly (es. contiene if, while, for, RPi_1., o newline)
-    if '\n' in code_str or code_str.startswith('if ') or code_str.startswith('while ') or code_str.startswith('for ') or (not code_str.startswith('IF ') and not code_str.startswith('RUN ') and not code_str.startswith('CALL ')):
-        logs.append("[Executing Python Block Code]")
-        proxy = RPiProxy(logs)
-        safe_builtins = {
+    # Crea un proxy dinamico per ogni Thing scoperto nello smart space
+    things_scope = {tid: RPiProxy(tid, logs) for tid in DISCOVERED_THINGS}
+    if "RPi_1" not in things_scope:
+        things_scope["RPi_1"] = RPiProxy("RPi_1", logs)
+
+    env = {
+        **things_scope,
+        "time": time,
+        "__builtins__": {
             "range": range, "len": len, "float": float, "int": int, "str": str,
             "bool": bool, "min": min, "max": max, "abs": abs,
             "print": lambda *a: logs.append(" ".join(str(x) for x in a))
         }
-        exec_scope = {
-            "RPi_1": proxy,
-            "time": time,
-            "__builtins__": safe_builtins
-        }
-        try:
-            exec(code_str, exec_scope)
-            dist_val = LAST_SENSOR_VALUE
-        except Exception as e:
-            logs.append(f"[Python Execution Error]: {e}")
-        return {
-            "sensor_value": dist_val,
-            "led_states": LED_STATE,
-            "logs": logs
-        }
+    }
 
-    logs.append(f"Rule: {code_str}")
-
-    # IF <cond> DO <act1> [ELSE DO <act2>]
-    if "IF" in code_str:
-        cond_part, do_part = code_str.replace("IF", "", 1).split("DO", 1)
-        else_action = None
-        if "ELSE" in do_part:
-            do_action, else_action = do_part.split("ELSE", 1)
-            else_action = else_action.replace("DO", "", 1).strip()
-        else:
-            do_action = do_part.strip()
-
-        for op in ['<=', '>=', '!=', '==', '<', '>']:
-            if op in cond_part:
-                sensor_call, thresh_str = cond_part.split(op, 1)
-                res = exec_call(sensor_call)
-                dist_val = float(res.get("value", -1))
-                thresh = float(thresh_str.strip())
-                logs.append(f"Measured distance via Atlas: {dist_val} cm")
-
-                is_met = (dist_val >= 0) and eval(f"{dist_val} {op} {thresh}")
-                if is_met:
-                    logs.append(f"Condition ({op} {thresh}) is TRUE -> Executing DO: {do_action.strip()}")
-                    exec_call(do_action)
-                elif else_action:
-                    logs.append(f"Condition is FALSE -> Executing ELSE DO: {else_action.strip()}")
-                    exec_call(else_action)
-                else:
-                    logs.append("Condition is FALSE -> No ELSE branch.")
-                break
-
-    # RUN <act1> THEN <act2>
-    elif "THEN" in code_str:
-        act1, act2 = code_str.replace("RUN", "", 1).split("THEN", 1)
-        logs.append(f"Order Step 1: {act1.strip()}")
-        res1 = exec_call(act1)
-        if 'value' in res1: dist_val = res1['value']
-
-        logs.append(f"Order Step 2: {act2.strip()}")
-        res2 = exec_call(act2)
-        if 'value' in res2: dist_val = res2['value']
-
-    # Chiamata diretta
-    else:
-        clean = code_str.replace("CALL", "", 1).strip()
-        logs.append(f"Direct call: {clean}")
-        res = exec_call(clean)
-        if 'value' in res: dist_val = res['value']
+    try:
+        exec(code, env)
+    except Exception as e:
+        logs.append(f"[Execution Error]: {e}")
 
     return {
-        "sensor_value": dist_val,
+        "sensor_value": LAST_SENSOR_VALUE,
         "led_states": LED_STATE,
         "logs": logs
     }
 
+# -------------------------------------------------------------
+# 1. DISCOVERY DINAMICA TRAMITE TWEET ATLAS (UDP Multicast)
+# -------------------------------------------------------------
+def process_tweet(tweet, source_ip=None):
+    """Elabora un tweet JSON ricevuto nello smart space"""
+    tweet_type = tweet.get("Tweet Type") or tweet.get("tweet_type") or tweet.get("Type") or ""
+    thing_id = tweet.get("Thing ID") or tweet.get("Thing_ATID") or tweet.get("thing_id") or "RPi_1"
+
+    if source_ip and thing_id not in DISCOVERED_THINGS:
+        global RPI_IP
+        RPI_IP = source_ip
+
+    if any(k in tweet_type for k in ["Identity", "Thing"]):
+        DISCOVERED_THINGS[thing_id] = {
+            "thing_id": thing_id,
+            "name": tweet.get("Name") or tweet.get("Thing_Name", thing_id),
+            "ip": source_ip or tweet.get("IP", RPI_IP),
+            "space": tweet.get("Space ID", "VSS")
+        }
+        print(f"[Discovery] Thing rilevato: {thing_id} ({DISCOVERED_THINGS[thing_id]['ip']})")
+
+    elif "Service" in tweet_type:
+        svc_name = tweet.get("Name") or tweet.get("Service Name")
+        if svc_name:
+            existing = [s for s in REGISTERED_SERVICES if s["name"] == svc_name and s["thing"] == thing_id]
+            if not existing:
+                is_sensor = any(w in svc_name.lower() for w in ["read", "get", "dist", "temp", "sensor"])
+                REGISTERED_SERVICES.append({
+                    "name": svc_name,
+                    "thing": thing_id,
+                    "entity": tweet.get("Entity ID", "DefaultEntity"),
+                    "type": "Sensor" if is_sensor else "Actuator",
+                    "inputs": tweet.get("Inputs", 0 if is_sensor else 1),
+                    "return": tweet.get("Output", "float" if is_sensor else "void")
+                })
+                print(f"[Discovery] Nuovo Servizio rilevato: {thing_id}.{svc_name}")
+
+    elif "Relationship" in tweet_type:
+        if tweet not in DISCOVERED_RELATIONSHIPS:
+            DISCOVERED_RELATIONSHIPS.append(tweet)
+            print(f"[Discovery] Nuova Relazione rilevata: {tweet}")
+
+def start_multicast_listener():
+    """Thread in background che ascolta i tweet multicast di Atlas (232.1.1.1:1235)"""
+    def listen():
+        MULTICAST_GROUP = '232.1.1.1'
+        MULTICAST_PORT = 1235
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            except AttributeError:
+                pass
+            sock.bind(('', MULTICAST_PORT))
+            mreq = struct.pack("4sl", socket.inet_aton(MULTICAST_GROUP), socket.INADDR_ANY)
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+            print(f"[Tweet Listener] In ascolto sui tweet Atlas ({MULTICAST_GROUP}:{MULTICAST_PORT})...")
+
+            while True:
+                data, addr = sock.recvfrom(4096)
+                try:
+                    tweet = json.loads(data.decode('utf-8'))
+                    process_tweet(tweet, addr[0])
+                except Exception:
+                    pass
+        except Exception as e:
+            print(f"[Tweet Listener Info] Multicast locale non abilitato ({e}). In ascolto via /api/register.")
+
+    t = threading.Thread(target=listen, daemon=True)
+    t.start()
+
+# -------------------------------------------------------------
+# HTTP SERVER & API ENDPOINTS
+# -------------------------------------------------------------
 class EdgeHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
@@ -288,13 +269,27 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps({'services': REGISTERED_SERVICES}).encode())
 
+        elif self.path == '/api/things':
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({'things': list(DISCOVERED_THINGS.values())}).encode())
+
+        elif self.path == '/api/relationships':
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({'relationships': DISCOVERED_RELATIONSHIPS}).encode())
+
         elif self.path == '/api/meta':
             meta = {
                 "edge_ip": get_local_ip(),
                 "port": PORT,
                 "rpi_ip": RPI_IP,
                 "atlas_port": ATLAS_PORT,
-                "space": "VSS"
+                "space": "VSS",
+                "things_count": len(DISCOVERED_THINGS),
+                "services_count": len(REGISTERED_SERVICES)
             }
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
@@ -302,7 +297,7 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.wfile.write(json.dumps(meta).encode())
 
         elif self.path in ['/api/turn_off', '/api/services/Turn_Off_LEDs']:
-            exec_call("RPi_1.Turn_Off_LEDs()")
+            call_atlas("Turn_Off_LEDs")
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
@@ -315,37 +310,47 @@ class EdgeHandler(SimpleHTTPRequestHandler):
         length = int(self.headers.get('Content-Length', 0))
         body = json.loads(self.rfile.read(length).decode()) if length else {}
 
-        if self.path == '/api/config':
-            global RPI_IP, ATLAS_PORT
-            if 'rpi_ip' in body: RPI_IP = body['rpi_ip']
-            if 'atlas_port' in body: ATLAS_PORT = int(body['atlas_port'])
-            print(f"[Edge Config] RPi IP impostato su {RPI_IP}:{ATLAS_PORT}")
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.end_headers()
-            self.wfile.write(b'{"status":"updated"}')
-
-        elif self.path == '/api/register':
-            global REGISTERED_SERVICES
-            REGISTERED_SERVICES = body.get('services', REGISTERED_SERVICES)
+        if self.path == '/api/register':
+            # Endpoint flessibile: accetta tweet singolo, lista di servizi o payload di registrazione
+            if isinstance(body, list):
+                for s in body:
+                    REGISTERED_SERVICES.append(s)
+            elif isinstance(body, dict):
+                if "services" in body:
+                    for s in body["services"]:
+                        REGISTERED_SERVICES.append(s)
+                else:
+                    process_tweet(body, self.client_address[0])
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(b'{"status":"registered"}')
 
         elif self.path == '/api/execute':
-            res = run_ide_rule(body.get('code', ''))
+            # Esegue il codice Python generato da Blockly
+            res = execute_app_code(body.get('code', ''))
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps(res).encode())
 
-        elif self.path in ['/api/turn_off', '/api/services/Turn_Off_LEDs']:
-            exec_call("RPi_1.Turn_Off_LEDs()")
+        elif self.path == '/api/simulate_discovery':
+            # Endpoint comodo per testare la discovery senza RPi fisico acceso
+            sample_tweets = [
+                {"Tweet Type": "Identity", "Thing ID": "RPi_1", "Name": "SmartDistanceSensor", "Space ID": "VSS"},
+                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "Sensor", "Name": "Read_Distance", "Type": "Sensor", "Output": "float", "Inputs": 0},
+                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Boot_Diagnostics", "Type": "Actuator", "Output": "void", "Inputs": 0},
+                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Set_Red_LED", "Type": "Actuator", "Output": "void", "Inputs": 1},
+                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Set_Yellow_LED", "Type": "Actuator", "Output": "void", "Inputs": 1},
+                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Set_Green_LED", "Type": "Actuator", "Output": "void", "Inputs": 1},
+                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Turn_Off_LEDs", "Type": "Actuator", "Output": "void", "Inputs": 0}
+            ]
+            for tw in sample_tweets:
+                process_tweet(tw, "127.0.0.1")
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(json.dumps({"status": "ok", "led_states": LED_STATE}).encode())
+            self.wfile.write(json.dumps({"status": "simulated", "services": REGISTERED_SERVICES}).encode())
 
 def open_dashboard():
     """Apre automaticamente il browser alla dashboard web"""
@@ -354,11 +359,14 @@ def open_dashboard():
     webbrowser.open_new(url)
 
 if __name__ == '__main__':
+    # Avvia l'ascoltatore di tweet multicast
+    start_multicast_listener()
+
     server = HTTPServer(('0.0.0.0', PORT), EdgeHandler)
     print("=" * 60)
     print(f"Edge Server avviato su http://localhost:{PORT}")
     print(f"IP locale nodo Edge: {get_local_ip()}")
-    print(f"Target Atlas RPi:     {RPI_IP}:{ATLAS_PORT}")
+    print("In attesa di Tweet di discovery da RPi nello Smart Space VSS...")
     print("=" * 60)
 
     # Apertura automatica della dashboard dopo 1 secondo dall'avvio
