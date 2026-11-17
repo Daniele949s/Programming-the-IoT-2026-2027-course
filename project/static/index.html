@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atlas IoT Application IDE</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Atlas IoT Application IDE</h1>
+        <div class="subtitle">
+            Smart Space: <span class="meta-badge" id="meta-space">VSS</span>
+            Edge Node: <span class="meta-badge" id="meta-edge">Loading...</span>
+            Atlas RPi: <span class="meta-badge" id="meta-rpi">Loading...</span>
+        </div>
+
+        <!-- Tab Navigation (Requisito 2 del PDF) -->
+        <div class="tabs-nav">
+            <button class="tab-btn" data-tab="tab-things">Things</button>
+            <button class="tab-btn" data-tab="tab-services">Services</button>
+            <button class="tab-btn" data-tab="tab-relationships">Relationships</button>
+            <button class="tab-btn active" data-tab="tab-apps">Apps</button>
+        </div>
+
+        <!-- 1. Things Tab (Placeholder per ora) -->
+        <div id="tab-things" class="tab-content">
+            <div class="section">
+                <h2>Discovered Atlas Things</h2>
+                <div class="placeholder-box">
+                    <strong>Discovered Things</strong><br>
+                    Information about connected Raspberry Pi nodes will appear here.
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Services Tab (Tabella dei servizi scoperti) -->
+        <div id="tab-services" class="tab-content">
+            <div class="section">
+                <h2>Available Services</h2>
+                <table id="services-table">
+                    <thead>
+                        <tr>
+                            <th>Thing ID</th>
+                            <th>Entity</th>
+                            <th>Service Name</th>
+                            <th>Type</th>
+                            <th>Inputs</th>
+                            <th>Return</th>
+                        </tr>
+                    </thead>
+                    <tbody id="services-body">
+                        <tr><td colspan="6">Loading services from Atlas...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 3. Relationships Tab (Placeholder per ora) -->
+        <div id="tab-relationships" class="tab-content">
+            <div class="section">
+                <h2>Discovered Relationships</h2>
+                <div class="placeholder-box">
+                    <strong>Relationships Explorer</strong><br>
+                    Order-based and Condition-based relationships will appear here.
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Apps Tab (IDE Grafico con Google Blockly) -->
+        <div id="tab-apps" class="tab-content active">
+            <div class="section">
+                <h2>IoT Application Editor (Blockly)</h2>
+                <p class="subtitle" style="margin-bottom: 6px;">Compose your application using drag-and-drop blocks. Custom blocks are dynamically generated from discovered services.</p>
+                
+                <!-- Blockly Workspace Container -->
+                <div id="blocklyDiv"></div>
+
+                <div class="controls">
+                    <button id="btn-run">Run Once</button>
+                    <button id="btn-loop">Start Loop</button>
+                    <button id="btn-clear">Clear Blocks</button>
+                    <button id="btn-stop">Turn Off LEDs</button>
+                </div>
+            </div>
+
+            <!-- Code Preview -->
+            <div class="section">
+                <h3>Generated Code Preview</h3>
+                <pre id="code-preview" class="code-preview"># Drag blocks above to see the generated code...</pre>
+            </div>
+
+            <!-- Results & Logs -->
+            <div class="section">
+                <h2>Results</h2>
+                <div class="results-box">
+                    <p><strong>Distance:</strong> <span id="dist-display">--</span> cm</p>
+                    <p><strong>LEDs State:</strong> <span id="led-display">ALL OFF</span></p>
+                </div>
+                <h3>Execution Logs</h3>
+                <pre id="log-output">Dashboard ready. Waiting for execution...</pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Blockly Core and Python Generator -->
+    <script src="blockly.min.js"></script>
+    <script src="python_compressed.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
