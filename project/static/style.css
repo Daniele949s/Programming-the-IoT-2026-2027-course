@@ -6,7 +6,7 @@ body {
 }
 
 .container {
-    max-width: 860px;
+    max-width: 900px;
     margin: 0 auto;
     background: #fff;
     padding: 20px;
@@ -121,6 +121,52 @@ th {
     background-color: #eaeaea;
 }
 
+/* App Manager Actions & Styling */
+.manager-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f8f9fa;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.dir-badge {
+    font-size: 12px;
+    color: #555;
+    background: #e9ecef;
+    padding: 4px 8px;
+    border-radius: 3px;
+    border: 1px solid #ced4da;
+}
+
+.dir-badge code {
+    font-weight: bold;
+    color: #0056b3;
+}
+
+#saved-apps-table tbody tr {
+    cursor: pointer;
+    transition: background-color 0.1s;
+}
+
+#saved-apps-table tbody tr:hover {
+    background-color: #f1f7ff;
+}
+
+.editor-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #ddd;
+}
+
 #blocklyDiv {
     height: 380px;
     width: 100%;
@@ -132,6 +178,9 @@ th {
 
 .controls {
     margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
 }
 
 button {
@@ -142,16 +191,52 @@ button {
     font-size: 13px;
     border-radius: 3px;
     cursor: pointer;
-    margin-right: 6px;
+    margin-right: 4px;
 }
 
 button:hover { background-color: #003d80; }
 
-button#btn-stop { background-color: #c0392b; }
-button#btn-stop:hover { background-color: #962d22; }
+.btn-primary { background-color: #0056b3; }
+.btn-primary:hover { background-color: #003d80; }
 
-button#btn-clear { background-color: #6c757d; }
-button#btn-clear:hover { background-color: #545b62; }
+.btn-success { background-color: #28a745; }
+.btn-success:hover { background-color: #218838; }
+
+.btn-secondary { background-color: #6c757d; }
+.btn-secondary:hover { background-color: #545b62; }
+
+.btn-danger { background-color: #c0392b; }
+.btn-danger:hover { background-color: #962d22; }
+
+.btn-sm {
+    padding: 3px 8px;
+    font-size: 11px;
+    margin: 0 2px;
+}
+
+/* Status Badges */
+.badge {
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.badge-active {
+    background-color: #28a745;
+    color: #fff;
+}
+
+.badge-stopped {
+    background-color: #6c757d;
+    color: #fff;
+}
+
+.badge-completed {
+    background-color: #0056b3;
+    color: #fff;
+}
 
 .results-box {
     background-color: #eef3f7;

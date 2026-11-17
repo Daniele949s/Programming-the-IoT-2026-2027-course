@@ -8,6 +8,7 @@ import socket
 import struct
 import threading
 import webbrowser
+from urllib.parse import urlparse, parse_qs
 from threading import Timer
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 
@@ -15,10 +16,17 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 5001
 RPI_IP = sys.argv[2] if len(sys.argv) > 2 else "127.0.0.1"
 ATLAS_PORT = 6668
 
-# Strutture dati dinamiche: partono COMPLETAMENTE VUOTE e vengono popolate dai Tweet di Atlas
+# Directory di lavoro fissa Atlas (Requirement 4)
+APPS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'apps')
+os.makedirs(APPS_DIR, exist_ok=True)
+
+# Strutture dati dinamiche: popolate dai Tweet di Atlas
 DISCOVERED_THINGS = {}
 REGISTERED_SERVICES = []
 DISCOVERED_RELATIONSHIPS = []
+
+# Status Panel Lifecycle Manager (si azzera ad ogni riavvio dell'IDE come da PDF)
+ACTIVE_APPS = {}
 
 LED_STATE = {"red": 0, "yellow": 0, "green": 0}
 LAST_SENSOR_VALUE = None
@@ -104,7 +112,7 @@ def call_atlas(service_name, inputs=None, thing_id="RPi_1"):
         return {"error": str(e)}
 
 # -------------------------------------------------------------
-# 2. PROXY COMPLETAMENTE DINAMICO: Nessun metodo hardcoded!
+# PROXY DINAMICO
 # -------------------------------------------------------------
 class RPiProxy:
     """Intercetta a runtime qualsiasi metodo chiamato dal codice generato da Blockly"""
@@ -119,7 +127,6 @@ class RPiProxy:
             
             res = call_atlas(service_name, list(args), thing_id=self._thing_id)
             
-            # Se Atlas ritorna un valore numerico (es. per Read_Distance o sensori futuri)
             val = None
             if isinstance(res, dict) and "value" in res:
                 val = res["value"]
@@ -138,15 +145,13 @@ class RPiProxy:
         return dynamic_service_caller
 
 # -------------------------------------------------------------
-# 3. ESECUZIONE DIRETTA DEL CODICE PYTHON GENERATO DA BLOCKLY
-# (Nessun parsing manuale di stringhe / IF / DO)
+# ESECUZIONE CODICE PYTHON
 # -------------------------------------------------------------
 def execute_app_code(code):
-    """Esegue direttamente il codice Python generato da Blockly in un ambiente sandbox dinamico"""
+    """Esegue il codice Python generato da Blockly in un ambiente sandbox dinamico"""
     logs = []
     global LAST_SENSOR_VALUE
 
-    # Crea un proxy dinamico per ogni Thing scoperto nello smart space
     things_scope = {tid: RPiProxy(tid, logs) for tid in DISCOVERED_THINGS}
     if "RPi_1" not in things_scope:
         things_scope["RPi_1"] = RPiProxy("RPi_1", logs)
@@ -173,7 +178,179 @@ def execute_app_code(code):
     }
 
 # -------------------------------------------------------------
-# 1. DISCOVERY DINAMICA TRAMITE TWEET ATLAS (UDP Multicast)
+# APP MANAGER (Requirement 4: SAVE, UPLOAD, ACTIVATE, STOP, DELETE)
+# -------------------------------------------------------------
+def sanitize_iot_filename(filename):
+    """Garantisce l'estensione .iot come specificato nei Requisiti 2 e 4 del PDF"""
+    filename = filename.strip()
+    if not filename.endswith('.iot'):
+        filename = filename + '.iot'
+    # Rimuove caratteri problematici per il filesystem
+    safe_chars = "".join(c for c in filename if c.isalnum() or c in "._-")
+    return safe_chars or "app.iot"
+
+def get_saved_apps():
+    """Scansiona l'Atlas working directory all'avvio e ad ogni richiesta"""
+    apps = []
+    if os.path.exists(APPS_DIR):
+        for fname in os.listdir(APPS_DIR):
+            if fname.endswith('.iot'):
+                fpath = os.path.join(APPS_DIR, fname)
+                try:
+                    with open(fpath, 'r', encoding='utf-8') as f:
+                        data = json.load(f)
+                        apps.append({
+                            "filename": fname,
+                            "name": data.get("name", fname[:-4]),
+                            "updated_at": data.get("updated_at", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath))))
+                        })
+                except Exception:
+                    apps.append({
+                        "filename": fname,
+                        "name": fname[:-4],
+                        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath)))
+                    })
+    return sorted(apps, key=lambda x: x["name"].lower())
+
+def save_app_file(data):
+    """SAVE APP: salva un'app .iot nella cartella di lavoro Atlas"""
+    raw_name = data.get("filename") or data.get("name") or "new_app"
+    filename = sanitize_iot_filename(raw_name)
+    app_name = data.get("name") or filename[:-4]
+
+    payload = {
+        "name": app_name,
+        "filename": filename,
+        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "blockly_state": data.get("blockly_state", {}),
+        "code": data.get("code", "")
+    }
+
+    fpath = os.path.join(APPS_DIR, filename)
+    with open(fpath, 'w', encoding='utf-8') as f:
+        json.dump(payload, f, indent=2)
+
+    print(f"[App Manager] App salvata in: {fpath}")
+    return {"status": "saved", "filename": filename, "name": app_name, "updated_at": payload["updated_at"]}
+
+def activate_app(filename):
+    """ACTIVATE: avvia l'app in background e aggiorna lo Status Panel"""
+    filename = sanitize_iot_filename(filename)
+    fpath = os.path.join(APPS_DIR, filename)
+    if not os.path.exists(fpath):
+        return {"error": f"File {filename} non trovato"}
+
+    with open(fpath, 'r', encoding='utf-8') as f:
+        app_data = json.load(f)
+
+    code = app_data.get("code", "")
+    app_name = app_data.get("name", filename[:-4])
+
+    # Se l'app era già attiva, arrestala prima di riavviarla
+    if filename in ACTIVE_APPS and ACTIVE_APPS[filename]["status"] == "active":
+        stop_app(filename)
+
+    stop_event = threading.Event()
+    start_time_str = time.strftime("%H:%M:%S")
+
+    entry = {
+        "id": filename,
+        "filename": filename,
+        "name": app_name,
+        "start_time": start_time_str,
+        "status": "active",
+        "stop_event": stop_event
+    }
+    ACTIVE_APPS[filename] = entry
+
+    def run_thread():
+        logs = []
+        things = {tid: RPiProxy(tid, logs) for tid in DISCOVERED_THINGS}
+        if "RPi_1" not in things:
+            things["RPi_1"] = RPiProxy("RPi_1", logs)
+
+        def is_stopped():
+            return stop_event.is_set()
+
+        # Funzione di attesa che risponde immediatamente all'evento di stop
+        def safe_sleep(seconds):
+            step = 0.1
+            elapsed = 0
+            while elapsed < seconds and not stop_event.is_set():
+                time.sleep(step)
+                elapsed += step
+
+        env = {
+            **things,
+            "time": time,
+            "sleep": safe_sleep,
+            "is_stopped": is_stopped,
+            "__builtins__": {
+                "range": range, "len": len, "float": float, "int": int, "str": str,
+                "bool": bool, "min": min, "max": max, "abs": abs,
+                "print": lambda *a: logs.append(" ".join(str(x) for x in a))
+            }
+        }
+
+        try:
+            exec(code, env)
+            # Se termina da sola senza essere stata fermata da STOP, stato = Completed
+            if not stop_event.is_set():
+                entry["status"] = "completed"
+                print(f"[App Lifecycle] {app_name} terminata spontaneamente -> Completed")
+        except Exception as e:
+            print(f"[App Execution Error] {app_name}: {e}")
+            if not stop_event.is_set():
+                entry["status"] = "stopped"
+
+    th = threading.Thread(target=run_thread, daemon=True)
+    entry["thread"] = th
+    th.start()
+    print(f"[App Lifecycle] {app_name} attivata alle {start_time_str} -> active")
+    return {"status": "activated", "app": {"id": filename, "name": app_name, "start_time": start_time_str, "status": "active"}}
+
+def stop_app(filename):
+    """STOP: arresta l'app, fa clean-up e imposta lo stato a stopped"""
+    if filename in ACTIVE_APPS:
+        entry = ACTIVE_APPS[filename]
+        if entry["status"] == "active":
+            entry["stop_event"].set()
+            entry["status"] = "stopped"
+            # Pulizia servizi (spegnimento LED di sicurezza)
+            call_atlas("Turn_Off_LEDs")
+            print(f"[App Lifecycle] {entry['name']} arrestata -> stopped")
+            return {"status": "stopped"}
+        elif entry["status"] == "completed":
+            return {"error": "L'app è già terminata spontaneamente (Completed)"}
+    return {"status": "inactive"}
+
+def delete_app(filename):
+    """DELETE: rimuove l'app dall'IDE e dallo storage locale"""
+    stop_app(filename)
+    if filename in ACTIVE_APPS:
+        del ACTIVE_APPS[filename]
+    fpath = os.path.join(APPS_DIR, filename)
+    if os.path.exists(fpath):
+        os.remove(fpath)
+        print(f"[App Manager] Eliminato file {filename} dalla working directory")
+        return {"status": "deleted"}
+    return {"error": "File non trovato"}
+
+def get_app_statuses():
+    """Restituisce lo stato delle app per lo Status Panel"""
+    return [
+        {
+            "id": v["id"],
+            "filename": v["filename"],
+            "name": v["name"],
+            "start_time": v["start_time"],
+            "status": v["status"]
+        }
+        for v in ACTIVE_APPS.values()
+    ]
+
+# -------------------------------------------------------------
+# DISCOVERY TWEET ATLAS (UDP Multicast)
 # -------------------------------------------------------------
 def process_tweet(tweet, source_ip=None):
     """Elabora un tweet JSON ricevuto nello smart space"""
@@ -239,7 +416,7 @@ def start_multicast_listener():
                 except Exception:
                     pass
         except Exception as e:
-            print(f"[Tweet Listener Info] Multicast locale non abilitato ({e}). In ascolto via /api/register.")
+            print(f"[Tweet Listener Info] Multicast non attivo ({e}). Ascolto via /api/register attivo.")
 
     t = threading.Thread(target=listen, daemon=True)
     t.start()
@@ -263,31 +440,36 @@ class EdgeHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == '/api/services':
+        parsed_url = urlparse(self.path)
+        path = parsed_url.path
+        query = parse_qs(parsed_url.query)
+
+        if path == '/api/services':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({'services': REGISTERED_SERVICES}).encode())
 
-        elif self.path == '/api/things':
+        elif path == '/api/things':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({'things': list(DISCOVERED_THINGS.values())}).encode())
 
-        elif self.path == '/api/relationships':
+        elif path == '/api/relationships':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({'relationships': DISCOVERED_RELATIONSHIPS}).encode())
 
-        elif self.path == '/api/meta':
+        elif path == '/api/meta':
             meta = {
                 "edge_ip": get_local_ip(),
                 "port": PORT,
                 "rpi_ip": RPI_IP,
                 "atlas_port": ATLAS_PORT,
                 "space": "VSS",
+                "working_dir": APPS_DIR,
                 "things_count": len(DISCOVERED_THINGS),
                 "services_count": len(REGISTERED_SERVICES)
             }
@@ -296,7 +478,38 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(meta).encode())
 
-        elif self.path in ['/api/turn_off', '/api/services/Turn_Off_LEDs']:
+        elif path == '/api/apps':
+            # Lista delle app salvate scansionate dalla working directory
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({'apps': get_saved_apps(), 'working_dir': APPS_DIR}).encode())
+
+        elif path == '/api/apps/load':
+            filename = query.get('file', [''])[0]
+            filename = sanitize_iot_filename(filename)
+            fpath = os.path.join(APPS_DIR, filename)
+            if os.path.exists(fpath):
+                with open(fpath, 'r', encoding='utf-8') as f:
+                    app_data = json.load(f)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps(app_data).encode())
+            else:
+                self.send_response(404)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': 'App file not found'}).encode())
+
+        elif path == '/api/apps/status':
+            # Restituisce lo stato per lo Status Panel in basso
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({'running_apps': get_app_statuses()}).encode())
+
+        elif path in ['/api/turn_off', '/api/services/Turn_Off_LEDs']:
             call_atlas("Turn_Off_LEDs")
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
@@ -311,7 +524,6 @@ class EdgeHandler(SimpleHTTPRequestHandler):
         body = json.loads(self.rfile.read(length).decode()) if length else {}
 
         if self.path == '/api/register':
-            # Endpoint flessibile: accetta tweet singolo, lista di servizi o payload di registrazione
             if isinstance(body, list):
                 for s in body:
                     REGISTERED_SERVICES.append(s)
@@ -327,30 +539,40 @@ class EdgeHandler(SimpleHTTPRequestHandler):
             self.wfile.write(b'{"status":"registered"}')
 
         elif self.path == '/api/execute':
-            # Esegue il codice Python generato da Blockly
             res = execute_app_code(body.get('code', ''))
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps(res).encode())
 
-        elif self.path == '/api/simulate_discovery':
-            # Endpoint comodo per testare la discovery senza RPi fisico acceso
-            sample_tweets = [
-                {"Tweet Type": "Identity", "Thing ID": "RPi_1", "Name": "SmartDistanceSensor", "Space ID": "VSS"},
-                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "Sensor", "Name": "Read_Distance", "Type": "Sensor", "Output": "float", "Inputs": 0},
-                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Boot_Diagnostics", "Type": "Actuator", "Output": "void", "Inputs": 0},
-                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Set_Red_LED", "Type": "Actuator", "Output": "void", "Inputs": 1},
-                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Set_Yellow_LED", "Type": "Actuator", "Output": "void", "Inputs": 1},
-                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Set_Green_LED", "Type": "Actuator", "Output": "void", "Inputs": 1},
-                {"Tweet Type": "Service", "Thing ID": "RPi_1", "Entity ID": "TrafficLightPanel", "Name": "Turn_Off_LEDs", "Type": "Actuator", "Output": "void", "Inputs": 0}
-            ]
-            for tw in sample_tweets:
-                process_tweet(tw, "127.0.0.1")
+        # Endpoints App Manager (Requirement 4)
+        elif self.path in ['/api/apps/save', '/api/apps/upload']:
+            res = save_app_file(body)
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(json.dumps({"status": "simulated", "services": REGISTERED_SERVICES}).encode())
+            self.wfile.write(json.dumps(res).encode())
+
+        elif self.path == '/api/apps/activate':
+            res = activate_app(body.get('filename', ''))
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(res).encode())
+
+        elif self.path == '/api/apps/stop':
+            res = stop_app(body.get('filename', ''))
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(res).encode())
+
+        elif self.path == '/api/apps/delete':
+            res = delete_app(body.get('filename', ''))
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(res).encode())
 
 def open_dashboard():
     """Apre automaticamente il browser alla dashboard web"""
@@ -359,17 +581,19 @@ def open_dashboard():
     webbrowser.open_new(url)
 
 if __name__ == '__main__':
-    # Avvia l'ascoltatore di tweet multicast
     start_multicast_listener()
 
     server = HTTPServer(('0.0.0.0', PORT), EdgeHandler)
     print("=" * 60)
-    print(f"Edge Server avviato su http://localhost:{PORT}")
-    print(f"IP locale nodo Edge: {get_local_ip()}")
-    print("In attesa di Tweet di discovery da RPi nello Smart Space VSS...")
+    print(f"Atlas IoT Edge Server avviato su http://localhost:{PORT}")
+    print(f"IP locale nodo Edge:    {get_local_ip()}")
+    print(f"Atlas Working Dir:       {APPS_DIR}")
     print("=" * 60)
 
-    # Apertura automatica della dashboard dopo 1 secondo dall'avvio
+    # Scansione iniziale all'avvio (Requirement 4)
+    initial_apps = get_saved_apps()
+    print(f"[App Manager] Trovate {len(initial_apps)} app salvate in working directory.")
+
     Timer(1.0, open_dashboard).start()
 
     try:

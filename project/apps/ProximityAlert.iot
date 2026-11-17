@@ -1,0 +1,62 @@
+{
+  "name": "ProximityAlert",
+  "filename": "ProximityAlert.iot",
+  "updated_at": "2026-11-17 14:00:00",
+  "blockly_state": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "controls_if",
+          "x": 40,
+          "y": 40,
+          "extraState": {
+            "hasElse": true
+          },
+          "inputs": {
+            "IF0": {
+              "block": {
+                "type": "logic_compare",
+                "fields": {
+                  "OP": "LT"
+                },
+                "inputs": {
+                  "A": {
+                    "block": {
+                      "type": "rpi_read_distance"
+                    }
+                  },
+                  "B": {
+                    "block": {
+                      "type": "math_number",
+                      "fields": {
+                        "NUM": 10
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "DO0": {
+              "block": {
+                "type": "rpi_set_red_led",
+                "fields": {
+                  "STATE": "1"
+                }
+              }
+            },
+            "ELSE": {
+              "block": {
+                "type": "rpi_set_green_led",
+                "fields": {
+                  "STATE": "1"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "code": "if RPi_1.Read_Distance() < 10:\n    RPi_1.Set_Red_LED(1)\nelse:\n    RPi_1.Set_Green_LED(1)\n"
+}

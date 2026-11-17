@@ -3,6 +3,12 @@ let loopTimer = null;
 const registeredBlockTypes = new Set();
 let discoveredServices = [];
 
+// Stato dell'applicazione attualmente aperta nell'editor
+let currentApp = {
+    filename: null,
+    name: "New App"
+};
+
 // Riferimento al generatore Python di Blockly
 function getPyGenerator() {
     if (window.python && window.python.pythonGenerator) {
@@ -19,25 +25,33 @@ window.addEventListener('load', () => {
     initBlockly();
     fetchMeta();
     fetchServices();
-    setInterval(fetchServices, 3000);
+    fetchSavedApps();
+    fetchAppStatus();
 
-    // Controlli esecuzione
+    // Polling periodico per servizi, metadati e stato esecuzione app
+    setInterval(fetchServices, 3000);
+    setInterval(fetchAppStatus, 2000);
+
+    // Controlli App Manager (Requirement 4)
+    document.getElementById('btn-start-new-app').addEventListener('click', startNewApp);
+    document.getElementById('btn-trigger-upload').addEventListener('click', () => {
+        document.getElementById('app-file-input').click();
+    });
+    document.getElementById('app-file-input').addEventListener('change', handleAppFileUpload);
+    document.getElementById('btn-back-to-apps').addEventListener('click', showManagerView);
+
+    // Controlli Editor (Requirements 2 e 3)
+    document.getElementById('btn-save-app').addEventListener('click', () => saveApp(false));
+    document.getElementById('btn-finalize-app').addEventListener('click', () => saveApp(true));
     document.getElementById('btn-run').addEventListener('click', runCode);
     document.getElementById('btn-loop').addEventListener('click', toggleLoop);
     document.getElementById('btn-stop').addEventListener('click', turnOffLeds);
     document.getElementById('btn-clear').addEventListener('click', clearBlocks);
-    
-    const simBtn = document.getElementById('btn-simulate');
-    if (simBtn) {
-        simBtn.addEventListener('click', () => {
-            fetch('/api/simulate_discovery', { method: 'POST' })
-                .then(res => res.json())
-                .then(() => fetchServices());
-        });
-    }
 });
 
-// 1. Gestione Tab (Requisito 2 del PDF)
+// -------------------------------------------------------------
+// 1. GESTIONE TAB PRINCIPALI
+// -------------------------------------------------------------
 function initTabs() {
     const tabButtons = document.querySelectorAll('.tab-btn');
     tabButtons.forEach(btn => {
@@ -53,15 +67,20 @@ function initTabs() {
                 targetContent.classList.add('active');
             }
 
-            // Quando si torna alla tab Apps, ridimensiona Blockly
-            if (targetId === 'tab-apps' && workspace) {
-                setTimeout(() => Blockly.svgResize(workspace), 50);
+            if (targetId === 'tab-apps') {
+                fetchSavedApps();
+                fetchAppStatus();
+                if (workspace) {
+                    setTimeout(() => Blockly.svgResize(workspace), 50);
+                }
             }
         });
     });
 }
 
-// 2. Recupero Metadati Space (Req 2)
+// -------------------------------------------------------------
+// 2. RECUPERO METADATI SPACE
+// -------------------------------------------------------------
 function fetchMeta() {
     fetch('/api/meta')
         .then(res => res.json())
@@ -69,27 +88,23 @@ function fetchMeta() {
             if (meta.space) document.getElementById('meta-space').textContent = meta.space;
             if (meta.edge_ip) document.getElementById('meta-edge').textContent = `${meta.edge_ip}:${meta.port}`;
             if (meta.rpi_ip) document.getElementById('meta-rpi').textContent = `${meta.rpi_ip}:${meta.atlas_port}`;
+            if (meta.working_dir) {
+                const badge = document.getElementById('working-dir-display');
+                if (badge) badge.textContent = meta.working_dir;
+            }
         })
         .catch(err => console.warn('Meta fetch warning:', err));
 }
 
-// 3. Inizializzazione Blockly
+// -------------------------------------------------------------
+// 3. INIZIALIZZAZIONE BLOCKLY
+// -------------------------------------------------------------
 function initBlockly() {
     const initialToolbox = {
         "kind": "categoryToolbox",
         "contents": [
-            {
-                "kind": "category",
-                "name": "Sensors",
-                "colour": "210",
-                "contents": []
-            },
-            {
-                "kind": "category",
-                "name": "Actuators",
-                "colour": "120",
-                "contents": []
-            },
+            { "kind": "category", "name": "Sensors (RPi)", "colour": "210", "contents": [] },
+            { "kind": "category", "name": "Actuators (RPi)", "colour": "120", "contents": [] },
             {
                 "kind": "category",
                 "name": "Logic",
@@ -136,13 +151,14 @@ function initBlockly() {
         }
     });
 
-    // Aggiornamento live dell'anteprima del codice ad ogni modifica dei blocchi
     workspace.addChangeListener(() => {
         updateCodePreview();
     });
 }
 
-// 4. Registrazione DINAMICA dei blocchi per i servizi scoperti
+// -------------------------------------------------------------
+// 4. GENERAZIONE DINAMICA DEI BLOCCHI PER I SERVIZI SCOPERTI
+// -------------------------------------------------------------
 function registerDynamicBlocks(services) {
     if (!services || services.length === 0) return;
 
@@ -161,13 +177,13 @@ function registerDynamicBlocks(services) {
             const isSensor = (s.type === 'Sensor' || (s.return && s.return !== 'void') || /read|get|distance|sensor/i.test(serviceName));
 
             if (isSensor) {
-                // BLOCCO SENSORE (Restituisce un valore numerico - si incastra nei confronti)
+                // BLOCCO VALORE (Sensore)
                 const def = {
                     "type": blockType,
                     "message0": `${thingId}.${serviceName}()`,
                     "output": "Number",
                     "colour": 210,
-                    "tooltip": `Calls ${serviceName} on ${thingId} and returns distance/value.`
+                    "tooltip": `Calls ${serviceName} on ${thingId} and returns value.`
                 };
                 defineBlock(def);
 
@@ -178,7 +194,7 @@ function registerDynamicBlocks(services) {
                     pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
                 }
             } else {
-                // BLOCCO ATTUATORE (Istruzione con incastro verticale sopra e sotto)
+                // BLOCCO ISTRUZIONE (Attuatore)
                 if (serviceName.includes('Set_LEDs') || serviceName.includes('SetLEDs')) {
                     const def = {
                         "type": blockType,
@@ -205,7 +221,6 @@ function registerDynamicBlocks(services) {
                         pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
                     }
                 } else if (serviceName.includes('LED') && !serviceName.includes('Turn_Off')) {
-                    // Singolo LED con parametro state (1 o 0)
                     const def = {
                         "type": blockType,
                         "message0": `${thingId}.${serviceName}( state: %1 )`,
@@ -231,7 +246,6 @@ function registerDynamicBlocks(services) {
                         pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
                     }
                 } else {
-                    // Azione generica senza parametri (es. Turn_Off_LEDs, Boot_Diagnostics)
                     const def = {
                         "type": blockType,
                         "message0": `${thingId}.${serviceName}()`,
@@ -272,7 +286,6 @@ function defineBlock(def) {
     }
 }
 
-// 5. Ricostruzione dinamica della Toolbox con i nuovi blocchi scoperti
 function updateToolbox() {
     const sensorBlocks = [];
     const actuatorBlocks = [];
@@ -337,7 +350,6 @@ function updateToolbox() {
     workspace.updateToolbox(updatedToolbox);
 }
 
-// 6. Fetch dei servizi da Atlas
 function fetchServices() {
     fetch('/api/services')
         .then(res => res.json())
@@ -362,13 +374,11 @@ function fetchServices() {
                 </tr>
             `).join('');
 
-            // Registra dinamicamente i blocchi in Blockly
             registerDynamicBlocks(services);
         })
         .catch(err => console.warn('Error fetching services:', err));
 }
 
-// 7. Generazione codice da Blockly
 function getGeneratedCode() {
     const pyGen = getPyGenerator();
     if (!pyGen || !workspace) return "";
@@ -381,11 +391,320 @@ function updateCodePreview() {
     if (code) {
         previewEl.textContent = code;
     } else {
-        previewEl.textContent = "# Drag blocks above to see the generated code...";
+        previewEl.textContent = "# Drag blocks above to see the generated Python code...";
     }
 }
 
-// 8. Esecuzione codice
+// -------------------------------------------------------------
+// 5. APP MANAGER LOGIC (Requirement 4)
+// -------------------------------------------------------------
+
+// Visualizzazione e navigazione viste
+function showManagerView() {
+    document.getElementById('apps-manager-view').style.display = 'block';
+    document.getElementById('apps-editor-view').style.display = 'none';
+    fetchSavedApps();
+}
+
+function showEditorView() {
+    document.getElementById('apps-manager-view').style.display = 'none';
+    document.getElementById('apps-editor-view').style.display = 'block';
+    if (workspace) {
+        setTimeout(() => Blockly.svgResize(workspace), 50);
+    }
+}
+
+// Avvio di una nuova applicazione
+function startNewApp() {
+    currentApp = {
+        filename: null,
+        name: "New App"
+    };
+    if (workspace) {
+        workspace.clear();
+    }
+    document.getElementById('current-app-name').textContent = "New App";
+    document.getElementById('current-app-file').textContent = "(unsaved)";
+    showEditorView();
+}
+
+// Scansione e caricamento delle app salvate
+function fetchSavedApps() {
+    fetch('/api/apps')
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('saved-apps-body');
+            const apps = data.apps || [];
+
+            if (apps.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#777; padding:16px;">No saved applications found in Atlas working directory. Click "Start New App" or "Upload App (.iot)".</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = apps.map(app => `
+                <tr data-file="${app.filename}">
+                    <td><strong>${escapeHtml(app.name)}</strong></td>
+                    <td><code>${escapeHtml(app.filename)}</code></td>
+                    <td style="font-size:12px; color:#555;">${app.updated_at}</td>
+                    <td>
+                        <button class="btn-sm btn-primary" onclick="openAppEditor('${escapeHtml(app.filename)}')">Edit / Inspect</button>
+                        <button class="btn-sm btn-success" onclick="activateApp('${escapeHtml(app.filename)}')">Activate</button>
+                        <button class="btn-sm btn-danger" onclick="deleteApp('${escapeHtml(app.filename)}')">Delete</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            // Supporto doppio click sulla riga per aprire l'editor (specificato nel Requisito 4)
+            tbody.querySelectorAll('tr').forEach(tr => {
+                tr.addEventListener('dblclick', () => {
+                    const fname = tr.getAttribute('data-file');
+                    if (fname) openAppEditor(fname);
+                });
+            });
+        })
+        .catch(err => console.warn('Error fetching saved apps:', err));
+}
+
+// Carica un'app nell'editor da file locale
+function openAppEditor(filename) {
+    fetch(`/api/apps/load?file=${encodeURIComponent(filename)}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) {
+                alert(`Error loading app: ${data.error}`);
+                return;
+            }
+
+            currentApp = {
+                filename: data.filename || filename,
+                name: data.name || filename.replace(/\.iot$/i, '')
+            };
+
+            document.getElementById('current-app-name').textContent = currentApp.name;
+            document.getElementById('current-app-file').textContent = `(${currentApp.filename})`;
+
+            if (workspace) {
+                workspace.clear();
+                if (data.blockly_state && Object.keys(data.blockly_state).length > 0) {
+                    Blockly.serialization.workspaces.load(data.blockly_state, workspace);
+                }
+            }
+
+            showEditorView();
+            document.getElementById('log-output').textContent = `Loaded application "${currentApp.name}" (${currentApp.filename}) into editor.`;
+        })
+        .catch(err => {
+            alert(`Error reading application file: ${err.message}`);
+        });
+}
+
+// SAVE APP & FINALIZE APP (Requirements 2, 3 e 4)
+function saveApp(isFinalize = false) {
+    if (!workspace) return;
+
+    let filename = currentApp.filename;
+    let name = currentApp.name;
+
+    // Se è una nuova app non ancora salvata, chiedi il nome allo sviluppatore
+    if (!filename) {
+        const inputName = prompt("Enter App Name (extension .iot will be automatically assigned):", "MyIoTApp");
+        if (!inputName || inputName.trim() === "") return;
+
+        let clean = inputName.trim();
+        // Regola estensione dal PDF: se l'utente inserisce "name.ext", diventa "name.ext.iot"
+        if (!clean.endsWith('.iot')) {
+            filename = clean + '.iot';
+        } else {
+            filename = clean;
+        }
+
+        name = filename.endsWith('.iot') ? filename.slice(0, -4) : filename;
+        currentApp.filename = filename;
+        currentApp.name = name;
+    }
+
+    const blocklyState = Blockly.serialization.workspaces.save(workspace);
+    const code = getGeneratedCode();
+
+    const payload = {
+        name: name,
+        filename: filename,
+        blockly_state: blocklyState,
+        code: code
+    };
+
+    fetch('/api/apps/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    .then(res => res.json())
+    .then(data => {
+        document.getElementById('current-app-name').textContent = data.name;
+        document.getElementById('current-app-file').textContent = `(${data.filename})`;
+        document.getElementById('log-output').textContent = `[App Manager] App successfully saved into ${data.filename}`;
+
+        if (isFinalize) {
+            alert(`IoT App "${data.name}" finalized and saved on machine!`);
+            showManagerView();
+        }
+    })
+    .catch(err => {
+        alert(`Error saving app: ${err.message}`);
+    });
+}
+
+// UPLOAD APP (Caricamento di file .iot da disco - Requisito 4)
+function handleAppFileUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // Vincolo fondamentale: accetta SOLO file con estensione .iot
+    if (!file.name.toLowerCase().endsWith('.iot')) {
+        alert("Invalid file type: you can ONLY upload Atlas IoT application files (.iot)!");
+        e.target.value = "";
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+        try {
+            const content = JSON.parse(evt.target.result);
+            if (!content.filename) {
+                content.filename = file.name;
+            }
+            if (!content.name) {
+                content.name = file.name.replace(/\.iot$/i, '');
+            }
+
+            // Invia al server per salvarlo nella working directory
+            fetch('/api/apps/upload', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(content)
+            })
+            .then(res => res.json())
+            .then(data => {
+                alert(`App "${data.name}" successfully uploaded and saved into Atlas working directory!`);
+                openAppEditor(data.filename);
+            })
+            .catch(err => {
+                alert(`Error uploading app to server: ${err.message}`);
+            });
+
+        } catch (err) {
+            alert(`Error parsing .iot file: ${err.message}. Ensure the file contains valid JSON.`);
+        }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+}
+
+// ACTIVATE APP (Ciclo di vita esecuzione - Requisito 4)
+function activateApp(filename) {
+    fetch('/api/apps/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(`Activation error: ${data.error}`);
+            return;
+        }
+        document.getElementById('log-output').textContent = `[Lifecycle] Activated application "${data.app.name}" (${filename}) at ${data.app.start_time}`;
+        fetchAppStatus();
+    })
+    .catch(err => alert(`Activation failed: ${err.message}`));
+}
+
+// STOP APP (Requisito 4)
+function stopApp(filename) {
+    fetch('/api/apps/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+        document.getElementById('log-output').textContent = `[Lifecycle] Stopped application "${filename}". Services cleaned up.`;
+        document.getElementById('led-display').textContent = 'ALL OFF';
+        fetchAppStatus();
+    })
+    .catch(err => alert(`Stop failed: ${err.message}`));
+}
+
+// DELETE APP (Requisito 4)
+function deleteApp(filename) {
+    if (!confirm(`Are you sure you want to permanently delete "${filename}" from IDE and local storage?`)) {
+        return;
+    }
+
+    fetch('/api/apps/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(`Delete error: ${data.error}`);
+            return;
+        }
+        fetchSavedApps();
+        fetchAppStatus();
+        document.getElementById('log-output').textContent = `[App Manager] Deleted "${filename}" from local storage.`;
+    })
+    .catch(err => alert(`Delete failed: ${err.message}`));
+}
+
+// STATO DELLO STATUS PANEL IN BASSO (Requisito 4)
+function fetchAppStatus() {
+    fetch('/api/apps/status')
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('status-panel-body');
+            const apps = data.running_apps || [];
+
+            if (apps.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#777; padding: 10px;">No applications activated yet.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = apps.map(app => {
+                let badgeClass = 'badge-stopped';
+                if (app.status === 'active') badgeClass = 'badge-active';
+                else if (app.status === 'completed') badgeClass = 'badge-completed';
+
+                let actionBtn = '';
+                if (app.status === 'active') {
+                    actionBtn = `<button class="btn-sm btn-danger" onclick="stopApp('${escapeHtml(app.filename)}')">STOP</button>`;
+                } else {
+                    actionBtn = `<span style="color:#888; font-size:11px;">--</span>`;
+                }
+
+                return `
+                    <tr>
+                        <td><strong>${escapeHtml(app.name)}</strong></td>
+                        <td><code>${escapeHtml(app.filename)}</code></td>
+                        <td>${app.start_time}</td>
+                        <td><span class="badge ${badgeClass}">${app.status}</span></td>
+                        <td>${actionBtn}</td>
+                    </tr>
+                `;
+            }).join('');
+        })
+        .catch(err => console.warn('Status panel fetch warning:', err));
+}
+
+// -------------------------------------------------------------
+// 6. ESECUZIONE LIVE DEL CODICE DALL'EDITOR
+// -------------------------------------------------------------
 function runCode() {
     const code = getGeneratedCode();
 
@@ -444,19 +763,15 @@ function turnOffLeds() {
         loopTimer = null;
         document.getElementById('btn-loop').textContent = 'Start Loop';
     }
-    fetch('/api/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: 'RPi_1.Turn_Off_LEDs()' })
-    })
-    .then(res => res.json())
-    .then(data => {
-        document.getElementById('led-display').textContent = 'ALL OFF';
-        document.getElementById('log-output').textContent = 'Atlas: Turned off all LEDs.';
-    })
-    .catch(err => {
-        document.getElementById('log-output').textContent = 'Error: ' + err.message;
-    });
+    fetch('/api/turn_off')
+        .then(res => res.json())
+        .then(data => {
+            document.getElementById('led-display').textContent = 'ALL OFF';
+            document.getElementById('log-output').textContent = 'Atlas: Turned off all LEDs.';
+        })
+        .catch(err => {
+            document.getElementById('log-output').textContent = 'Error: ' + err.message;
+        });
 }
 
 function clearBlocks() {
@@ -465,4 +780,14 @@ function clearBlocks() {
         updateCodePreview();
         document.getElementById('log-output').textContent = 'Workspace cleared.';
     }
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
 }

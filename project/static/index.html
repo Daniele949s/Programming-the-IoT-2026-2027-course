@@ -23,7 +23,7 @@
             <button class="tab-btn active" data-tab="tab-apps">Apps</button>
         </div>
 
-        <!-- 1. Things Tab (Placeholder per ora) -->
+        <!-- 1. Things Tab (Placeholder) -->
         <div id="tab-things" class="tab-content">
             <div class="section">
                 <h2>Discovered Atlas Things</h2>
@@ -37,10 +37,7 @@
         <!-- 2. Services Tab (Tabella dei servizi scoperti) -->
         <div id="tab-services" class="tab-content">
             <div class="section">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <h2 style="margin: 0;">Available Services</h2>
-                    <button id="btn-simulate" class="btn-sm" style="background: #28a745;">Simulate RPi Tweets (Test)</button>
-                </div>
+                <h2>Available Services</h2>
                 <table id="services-table">
                     <thead>
                         <tr>
@@ -59,7 +56,7 @@
             </div>
         </div>
 
-        <!-- 3. Relationships Tab (Placeholder per ora) -->
+        <!-- 3. Relationships Tab (Placeholder) -->
         <div id="tab-relationships" class="tab-content">
             <div class="section">
                 <h2>Discovered Relationships</h2>
@@ -70,32 +67,72 @@
             </div>
         </div>
 
-        <!-- 4. Apps Tab (IDE Grafico con Google Blockly) -->
+        <!-- 4. Apps Tab (App Manager & Blockly Editor) -->
         <div id="tab-apps" class="tab-content active">
-            <div class="section">
-                <h2>IoT Application Editor (Blockly)</h2>
-                <p class="subtitle" style="margin-bottom: 6px;">Compose your application using drag-and-drop blocks. Custom blocks are dynamically generated from discovered services.</p>
-                
-                <!-- Blockly Workspace Container -->
-                <div id="blocklyDiv"></div>
 
-                <div class="controls">
-                    <button id="btn-run">Run Once</button>
-                    <button id="btn-loop">Start Loop</button>
-                    <button id="btn-clear">Clear Blocks</button>
-                    <button id="btn-stop">Turn Off LEDs</button>
+            <!-- VISTA 4A: App Manager List View (Requisito 4) -->
+            <div id="apps-manager-view">
+                <div class="section">
+                    <h2>IoT Application Manager</h2>
+                    <p class="subtitle" style="margin-bottom: 8px;">Create, upload, inspect, activate and manage your Atlas IoT Applications.</p>
+                    
+                    <div class="manager-actions">
+                        <div>
+                            <button id="btn-start-new-app" class="btn-primary">+ Start New App</button>
+                            <button id="btn-trigger-upload" class="btn-secondary">📁 Upload App (.iot)</button>
+                            <input type="file" id="app-file-input" accept=".iot" style="display: none;">
+                        </div>
+                        <span class="dir-badge">Atlas Working Dir: <code id="working-dir-display">./apps/</code></span>
+                    </div>
+
+                    <table id="saved-apps-table">
+                        <thead>
+                            <tr>
+                                <th>App Name</th>
+                                <th>File Name (.iot)</th>
+                                <th>Last Modified</th>
+                                <th style="width: 220px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="saved-apps-body">
+                            <tr><td colspan="4" style="text-align:center; color:#777; padding:16px;">Loading saved apps from Atlas working directory...</td></tr>
+                        </tbody>
+                    </table>
+                    <p style="font-size: 11px; color: #888; margin-top: 6px;">💡 <em>Tip: Double-click any app row to open it directly in the App Editor.</em></p>
                 </div>
             </div>
 
-            <!-- Code Preview -->
-            <div class="section">
-                <h3>Generated Code Preview</h3>
-                <pre id="code-preview" class="code-preview"># Drag blocks above to see the generated code...</pre>
+            <!-- VISTA 4B: App Editor View (Requisito 3 - Blockly) -->
+            <div id="apps-editor-view" style="display: none;">
+                <div class="section">
+                    <div class="editor-header">
+                        <button id="btn-back-to-apps" class="btn-sm btn-secondary">◀ Back to Apps List</button>
+                        <h2 style="margin: 0;">Editing: <span id="current-app-name" style="color: #0056b3;">New App</span> <small id="current-app-file" style="color:#777; font-size:12px;">(unsaved)</small></h2>
+                    </div>
+
+                    <div class="controls" style="margin-bottom: 8px;">
+                        <button id="btn-save-app" class="btn-success">💾 Save App</button>
+                        <button id="btn-finalize-app" class="btn-primary">✔ Finalize App</button>
+                        <button id="btn-run" class="btn-primary">Run Once</button>
+                        <button id="btn-loop" class="btn-primary">Start Loop</button>
+                        <button id="btn-clear" class="btn-secondary">Clear Editor</button>
+                        <button id="btn-stop" class="btn-danger">Turn Off LEDs</button>
+                    </div>
+
+                    <!-- Blockly Workspace Container -->
+                    <div id="blocklyDiv"></div>
+                </div>
+
+                <!-- Generated Code Preview -->
+                <div class="section">
+                    <h3>Generated Python Code</h3>
+                    <pre id="code-preview" class="code-preview"># Drag blocks above to see the generated Python code...</pre>
+                </div>
             </div>
 
             <!-- Results & Logs -->
             <div class="section">
-                <h2>Results</h2>
+                <h2>Execution Results & Logs</h2>
                 <div class="results-box">
                     <p><strong>Distance:</strong> <span id="dist-display">--</span> cm</p>
                     <p><strong>LEDs State:</strong> <span id="led-display">ALL OFF</span></p>
@@ -103,12 +140,35 @@
                 <h3>Execution Logs</h3>
                 <pre id="log-output">Dashboard ready. Waiting for execution...</pre>
             </div>
+
+            <!-- STATUS PANEL FISSO IN BASSO (Requisito 4) -->
+            <div class="section" style="border-top: 2px solid #0056b3; padding-top: 14px; margin-top: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <h2 style="margin: 0;">App Status Panel</h2>
+                    <span style="font-size: 11px; color:#666;">Shows all active, completed and stopped applications</span>
+                </div>
+                <table id="status-panel-table">
+                    <thead>
+                        <tr>
+                            <th>Application Name</th>
+                            <th>Filename</th>
+                            <th>Start Time</th>
+                            <th>Status</th>
+                            <th style="width: 100px;">Control</th>
+                        </tr>
+                    </thead>
+                    <tbody id="status-panel-body">
+                        <tr><td colspan="5" style="text-align:center; color:#777; padding: 10px;">No applications activated yet.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
         </div>
     </div>
 
-    <!-- Blockly Core and Python Generator -->
-    <script src="blockly.min.js"></script>
-    <script src="python_compressed.js"></script>
+    <!-- Blockly Core and Python Generator loaded from CDN -->
+    <script src="https://unpkg.com/blockly/blockly.min.js"></script>
+    <script src="https://unpkg.com/blockly/python_compressed.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
