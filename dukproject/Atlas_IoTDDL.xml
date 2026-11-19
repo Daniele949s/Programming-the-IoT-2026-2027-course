@@ -1,0 +1,425 @@
+<Atlas_IoTDDL>
+	<Atlas_Thing>
+		<Descriptive_Metadata>
+			<Thing_ATID>RPi_1</Thing_ATID>
+			<Thing_Name>SmartDistanceSensor</Thing_Name>
+			<Thing_Owner>FDFGROUP</Thing_Owner>
+			<Thing_Vendor></Thing_Vendor>
+			<Thing_Model></Thing_Model>
+			<Thing_ReleaseDate>11/2026</Thing_ReleaseDate>
+			<Thing_Type>Thing of Things</Thing_Type>
+			<Thing_OperatingSystem>Raspbian</Thing_OperatingSystem>
+			<Thing_ShortDescription>Smart distance sensor with ultrasonic HC-SR04 and 3 LEDs with     boot diagnostic test. </Thing_ShortDescription>
+			<LongDescription></LongDescription>
+			<Thing_SSID>VSS</Thing_SSID>
+			<Space_Coordinates></Space_Coordinates>
+			<Space_Name>Classroom</Space_Name>
+			<Space_Description></Space_Description>
+			<Space_Constraints>
+				<Temperature>
+					<Lower_Bound></Lower_Bound>
+					<Upper_Bound></Upper_Bound>
+				</Temperature>
+				<Humidity>
+					<Lower_Bound></Lower_Bound>
+					<Upper_Bound></Upper_Bound>
+				</Humidity>
+				<Voltage>
+					<Lower_Bound></Lower_Bound>
+					<Upper_Bound></Upper_Bound>
+				</Voltage>
+				<Radio_Interference_Radius></Radio_Interference_Radius>
+				<Safe_Temperature_Radius></Safe_Temperature_Radius>
+			</Space_Constraints>
+		</Descriptive_Metadata>
+		<Administrative_Metadata>
+			<Network_Manager>
+				<Module>WiFi</Module>
+				<Type>Attached</Type>
+				<Network_Name>YOUR_WIFI_SSID</Network_Name>
+				<Network_Passcode>YOUR_WIFI_PASSCODE</Network_Passcode>
+				<MulticastGroup>
+					<IP>232.1.1.1</IP>
+					<Port>1235</Port>
+				</MulticastGroup>
+				<Communication_Protocol>Sockets</Communication_Protocol>
+				<InterOperableCommunication>
+					<Broker>
+						<Vendor>HiveMQ</Vendor>
+						<Dashboard>http://www.mqtt-dashboard.com/</Dashboard>
+						<IP>broker.hivemq.com</IP>
+						<Port>1883</Port>
+					</Broker>
+					<Topic>
+						<Root>/Atlas</Root>
+						<Network_MQTTClient>/Network/MQTT_Client</Network_MQTTClient>
+						<Network_PrivateBroker>/Network/Private_Broker</Network_PrivateBroker>
+						<Multicast_ThingIdentity>/Multicast/Tweet_ThingIdentity</Multicast_ThingIdentity>
+						<Multicast_EntityIdentity>/Multicast/Tweet_EntityIdentity</Multicast_EntityIdentity>
+						<Multicast_API>/Multicast/API</Multicast_API>
+						<Unicast>/Unicast/Interaction</Unicast>
+					</Topic>
+				</InterOperableCommunication>
+				<OMA_DM>
+					<AccessName>Eclipse Leshan</AccessName>
+					<IP>coap://leshan.eclipseprojects.io</IP>
+					<Port>5683</Port>
+				</OMA_DM>
+			</Network_Manager>
+			<Memory_Manager>
+				<Store_Format></Store_Format>
+				<MemoryUnit_Application></MemoryUnit_Application>
+				<MemoryUnit_Knowledge></MemoryUnit_Knowledge>
+			</Memory_Manager>
+		</Administrative_Metadata>
+		<Thing_Attachment>
+
+		</Thing_Attachment>
+		<Structural_Metadata>
+			<Number_Hardware>2</Number_Hardware>
+			<Number_Software>0</Number_Software>
+			<Number_Hybrid>0</Number_Hybrid>
+			<Number_Entities>2</Number_Entities>
+		</Structural_Metadata>
+	</Atlas_Thing>
+	<Atlas_Entities>
+		<Entity_1>
+			<Descriptive_Metadata>
+				<ID>Sensor</ID>
+				<Name>HC-SR04</Name>
+				<Owner></Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Built-In</Type>
+				<Description></Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Read_Distance</Name>
+					<AppCategory>Environment Monitor</AppCategory>
+					<Type>Report</Type>
+					<Keywords>unit=cm</Keywords>
+					<Description>Measures obstacle distance in centimeters</Description>
+					<Contextual_Constraints>
+						<Time_Window>30seconds</Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>6am</StartTime>
+							<EndTime>10pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>6:30am</StartTime>
+							<EndTime>9:30pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription>distance</OutputDescription>
+					<OutputType>int</OutputType>
+					<Service_Formula><![CDATA[
+    wiringPiSetupGpio();                                                              
+    pinMode(5, OUTPUT);                                                               
+    pinMode(6, INPUT);                                                                
+    pullUpDnControl(6, PUD_DOWN);                                                     
+                                                                                      
+    digitalWrite(5, LOW);                                                             
+    delayMicroseconds(2);                                                             
+    digitalWrite(5, HIGH);                                                            
+    delayMicroseconds(10);                                                            
+    digitalWrite(5, LOW);                                                             
+                                                                                      
+    long wait_start = 0;                                                              
+    while(digitalRead(6) == LOW && wait_start < 30000) {                              
+        delayMicroseconds(1);                                                         
+        wait_start++;                                                                 
+    }                                                                                 
+                                                                                      
+    long pulse_len = 0;                                                               
+    while(digitalRead(6) == HIGH && pulse_len < 30000) {                              
+        delayMicroseconds(1);                                                         
+        pulse_len++;                                                                  
+    }                                                                                 
+                                                                                      
+    distance = (float)(pulse_len * 0.0343 / 2.0);   
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_1>
+				<Number_Services>1</Number_Services>
+			</Services>
+			<UnboundedService>
+				<Number_UnboundedServices>0</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Number_Relationships>0</Number_Relationships>
+			</Relationships>
+		</Entity_1>
+		<Entity_2>
+			<Descriptive_Metadata>
+				<ID>TrafficLightPanel</ID>
+				<Name>LED_Panel</Name>
+				<Owner></Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Built-In</Type>
+				<Description></Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Boot_Diagnostics</Name>
+					<AppCategory>Automation</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description></Description>
+					<Contextual_Constraints>
+						<Time_Window>30seconds</Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>6am</StartTime>
+							<EndTime>10pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>6:30am</StartTime>
+							<EndTime>9:30pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+    wiringPiSetupGpio();                                                              
+    pinMode(21, OUTPUT);                                                              
+    pinMode(20, OUTPUT);                                                              
+    pinMode(16, OUTPUT);                                                              
+                                                                                      
+    // Test LED Rosso                                                                 
+    digitalWrite(21, HIGH);                                                           
+    digitalWrite(20, LOW);                                                            
+    digitalWrite(16, LOW);                                                            
+    delay(600);                                                                       
+                                                                                      
+    // Test LED Giallo                                                                
+    digitalWrite(21, LOW);                                                            
+    digitalWrite(20, HIGH);                                                           
+    digitalWrite(16, LOW);                                                            
+    delay(600);                                                                       
+                                                                                      
+    // Test LED Verde                                                                 
+    digitalWrite(21, LOW);                                                            
+    digitalWrite(20, LOW);                                                            
+    digitalWrite(16, HIGH);                                                           
+    delay(600);                                                                       
+                                                                                      
+    // Spegnimento finale                                                             
+    digitalWrite(21, LOW);                                                            
+    digitalWrite(20, LOW);                                                            
+    digitalWrite(16, LOW);   
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_1>
+				<Service_2>
+					<Name>Set_Red_LED</Name>
+					<AppCategory>Lighting</AppCategory>
+					<Type>Action</Type>
+					<Keywords>channel=red,options=ON:1|OFF:0</Keywords>
+					<Description>Controls the Red LED channel</Description>
+					<Contextual_Constraints>
+						<Time_Window>30seconds</Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>6am</StartTime>
+							<EndTime>10pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>6:30am</StartTime>
+							<EndTime>9:30pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+    wiringPiSetupGpio();                                                              
+    pinMode(21, OUTPUT);                                                              
+    digitalWrite(21, (state > 0) ? HIGH : LOW);  
+]]></Service_Formula>
+					<Service_NumberInputs>1</Service_NumberInputs>
+					<Service_InputTypes>int</Service_InputTypes>
+					<Service_InputDescriptions>"state"</Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_2>
+				<Service_3>
+					<Name>Set_Yellow_LED</Name>
+					<AppCategory>Lighting</AppCategory>
+					<Type>Action</Type>
+					<Keywords>channel=yellow,options=ON:1|OFF:0</Keywords>
+					<Description>Controls the Yellow LED channel</Description>
+					<Contextual_Constraints>
+						<Time_Window>30seconds</Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>6am</StartTime>
+							<EndTime>10pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>6:30am</StartTime>
+							<EndTime>9:30pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+    wiringPiSetupGpio();                                                              
+    pinMode(20, OUTPUT);                                                              
+    digitalWrite(20, (state > 0) ? HIGH : LOW);
+]]></Service_Formula>
+					<Service_NumberInputs>1</Service_NumberInputs>
+					<Service_InputTypes>int</Service_InputTypes>
+					<Service_InputDescriptions>"state"</Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_3>
+				<Service_4>
+					<Name>Set_Green_LED</Name>
+					<AppCategory>Lighting</AppCategory>
+					<Type>Action</Type>
+					<Keywords>channel=green,options=ON:1|OFF:0</Keywords>
+					<Description>Controls the Green LED channel</Description>
+					<Contextual_Constraints>
+						<Time_Window>30seconds</Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>6am</StartTime>
+							<EndTime>10pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>6:30am</StartTime>
+							<EndTime>9:30pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+    wiringPiSetupGpio();
+    pinMode(16, OUTPUT);
+    digitalWrite(16, (state > 0) ? HIGH : LOW);
+]]></Service_Formula>
+					<Service_NumberInputs>1</Service_NumberInputs>
+					<Service_InputTypes>int</Service_InputTypes>
+					<Service_InputDescriptions>"state"</Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_4>
+				<Service_5>
+					<Name>Turn_Off_LEDs</Name>
+					<AppCategory>Lighting</AppCategory>
+					<Type>Action</Type>
+					<Keywords>role=reset</Keywords>
+					<Description>Turns off all LED channels</Description>
+					<Contextual_Constraints>
+						<Time_Window>30seconds</Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>6am</StartTime>
+							<EndTime>10pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>6:30am</StartTime>
+							<EndTime>9:30pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+    wiringPiSetupGpio();
+    pinMode(21, OUTPUT);
+    pinMode(20, OUTPUT);
+    pinMode(16, OUTPUT);
+    digitalWrite(21, LOW);
+    digitalWrite(20, LOW);
+    digitalWrite(16, LOW);
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_5>
+				<Service_6>
+					<Name>Set_Leds</Name>
+					<AppCategory>Lighting</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description>Sets Red, Green and Yellow LEDs simultaneously</Description>
+					<Contextual_Constraints>
+						<Time_Window>30seconds</Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>6am</StartTime>
+							<EndTime>10pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>6:30am</StartTime>
+							<EndTime>9:30pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+    wiringPiSetupGpio();
+    pinMode(21, OUTPUT);
+    pinMode(16, OUTPUT);
+    pinMode(20, OUTPUT);
+    digitalWrite(21, (red > 0) ? HIGH : LOW);
+    digitalWrite(16, (green > 0) ? HIGH : LOW);
+    digitalWrite(20, (yellow > 0) ? HIGH : LOW);
+]]></Service_Formula>
+					<Service_NumberInputs>3</Service_NumberInputs>
+					<Service_InputTypes>int,int,int</Service_InputTypes>
+					<Service_InputDescriptions>"red","green","yellow"</Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_6>
+				<Number_Services>6</Number_Services>
+			</Services>
+			<UnboundedService>
+				<Number_UnboundedServices>0</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Number_Relationships>0</Number_Relationships>
+			</Relationships>
+		</Entity_2>
+	</Atlas_Entities>
+</Atlas_IoTDDL>

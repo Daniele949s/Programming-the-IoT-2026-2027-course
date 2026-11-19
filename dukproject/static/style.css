@@ -1,0 +1,367 @@
+body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background-color: #f7f9fa;
+    color: #333;
+}
+
+.container {
+    max-width: 900px;
+    margin: 0 auto;
+    background: #fff;
+    padding: 20px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+h1 {
+    font-size: 20px;
+    color: #0056b3;
+    margin: 0 0 4px 0;
+}
+
+.subtitle {
+    font-size: 12px;
+    color: #666;
+    margin: 0 0 12px 0;
+}
+
+.meta-badge {
+    background-color: #e9ecef;
+    border: 1px solid #ced4da;
+    border-radius: 3px;
+    padding: 3px 6px;
+    font-family: monospace;
+    font-size: 11px;
+    color: #333;
+    margin-right: 8px;
+}
+
+/* Tab Navigation */
+.tabs-nav {
+    display: flex;
+    gap: 6px;
+    margin: 14px 0 16px 0;
+    border-bottom: 2px solid #0056b3;
+}
+
+.tab-btn {
+    background-color: #f1f3f5;
+    color: #495057;
+    border: 1px solid #ced4da;
+    border-bottom: none;
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: bold;
+    border-radius: 4px 4px 0 0;
+    cursor: pointer;
+    transition: background-color 0.15s;
+    margin-right: 0;
+}
+
+.tab-btn:hover {
+    background-color: #e2e6ea;
+}
+
+.tab-btn.active {
+    background-color: #0056b3;
+    color: #ffffff;
+    border-color: #0056b3;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+.placeholder-box {
+    background: #fafafa;
+    border: 1px dashed #ced4da;
+    padding: 40px 20px;
+    text-align: center;
+    color: #6c757d;
+    border-radius: 4px;
+    margin: 12px 0;
+    font-size: 14px;
+}
+
+h2 {
+    font-size: 15px;
+    margin: 16px 0 8px 0;
+    color: #333;
+}
+
+h3 {
+    font-size: 13px;
+    margin: 12px 0 4px 0;
+}
+
+.section {
+    margin-bottom: 16px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 14px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    border: 1px solid #ccc;
+    padding: 6px 10px;
+    text-align: left;
+    font-size: 13px;
+}
+
+th {
+    background-color: #eaeaea;
+}
+
+/* App Manager Actions & Styling */
+.manager-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f8f9fa;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.dir-badge {
+    font-size: 12px;
+    color: #555;
+    background: #e9ecef;
+    padding: 4px 8px;
+    border-radius: 3px;
+    border: 1px solid #ced4da;
+}
+
+.dir-badge code {
+    font-weight: bold;
+    color: #0056b3;
+}
+
+#saved-apps-table tbody tr {
+    cursor: pointer;
+    transition: background-color 0.1s;
+}
+
+#saved-apps-table tbody tr:hover {
+    background-color: #f1f7ff;
+}
+
+.editor-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #ddd;
+}
+
+#blocklyDiv {
+    height: 380px;
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    margin-top: 8px;
+}
+
+.controls {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+button {
+    background-color: #0056b3;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    font-size: 13px;
+    border-radius: 3px;
+    cursor: pointer;
+    margin-right: 4px;
+}
+
+button:hover { background-color: #003d80; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn-primary { background-color: #0056b3; }
+.btn-primary:hover { background-color: #003d80; }
+
+.btn-success { background-color: #28a745; }
+.btn-success:hover { background-color: #218838; }
+
+.btn-secondary { background-color: #6c757d; }
+.btn-secondary:hover { background-color: #545b62; }
+
+.btn-danger { background-color: #c0392b; }
+.btn-danger:hover { background-color: #962d22; }
+
+.btn-sm {
+    padding: 3px 8px;
+    font-size: 11px;
+    margin: 0 2px;
+}
+
+/* Status Badges */
+.badge {
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.badge-active {
+    background-color: #28a745;
+    color: #fff;
+}
+
+.badge-stopped {
+    background-color: #6c757d;
+    color: #fff;
+}
+
+.badge-completed {
+    background-color: #0056b3;
+    color: #fff;
+}
+
+.badge-offline {
+    background-color: #c0392b;
+    color: #fff;
+}
+
+.channel-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+.channel-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: normal;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background-color: #f1f3f5;
+    border: 1px solid #ced4da;
+    color: #555;
+}
+
+.channel-pill .channel-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #adb5bd;
+    display: inline-block;
+}
+
+.channel-pill.on {
+    background-color: #e8f8f0;
+    border-color: #2ecc71;
+    color: #1e7e34;
+    font-weight: bold;
+}
+
+.channel-pill.on .channel-dot {
+    background-color: #2ecc71;
+    box-shadow: 0 0 5px #2ecc71;
+}
+
+/* Dynamic Telemetry Grid & Cards */
+.telemetry-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-left: 4px solid #0056b3;
+    padding: 12px;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    min-height: 48px;
+    align-items: center;
+}
+
+.telemetry-card {
+    background: #ffffff;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    padding: 8px 12px;
+    min-width: 170px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.telemetry-card.sensor {
+    border-top: 3px solid #0056b3;
+}
+
+.telemetry-card.actuator {
+    border-top: 3px solid #28a745;
+}
+
+.telemetry-card-type {
+    font-size: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 2px;
+}
+
+.telemetry-card-name {
+    font-size: 13px;
+    font-weight: bold;
+    color: #333;
+}
+
+.telemetry-card-val {
+    font-size: 18px;
+    font-weight: bold;
+    color: #0056b3;
+    margin: 4px 0;
+}
+
+.telemetry-card-val.actuator-val {
+    color: #28a745;
+}
+
+.telemetry-card-meta {
+    font-size: 10px;
+    color: #999;
+}
+
+pre {
+    background: #222;
+    color: #ffffff;
+    padding: 8px 10px;
+    border-radius: 3px;
+    font-family: monospace;
+    font-size: 12px;
+    max-height: 120px;
+    overflow-y: auto;
+    margin: 0;
+}
+
+pre.code-preview {
+    background: #f8f9fa;
+    color: #212529;
+    border: 1px solid #ced4da;
+    border-left: 4px solid #28a745;
+    max-height: 90px;
+}

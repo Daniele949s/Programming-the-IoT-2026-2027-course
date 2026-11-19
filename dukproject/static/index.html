@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atlas IoT Application IDE</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Atlas IoT Application IDE</h1>
+        <div class="subtitle">
+            Smart Space: <span class="meta-badge" id="meta-space">Scanning...</span>
+            Edge Node: <span class="meta-badge" id="meta-edge">Loading...</span>
+            Active Things: <span class="meta-badge" id="meta-things">0</span>
+        </div>
+
+        <!-- Tab Navigation (Requisito 2 del PDF) -->
+        <div class="tabs-nav">
+            <button class="tab-btn" data-tab="tab-things">Things</button>
+            <button class="tab-btn" data-tab="tab-services">Services</button>
+            <button class="tab-btn" data-tab="tab-relationships">Relationships</button>
+            <button class="tab-btn active" data-tab="tab-apps">Apps</button>
+        </div>
+
+        <!-- 1. Things Tab (Requisito 2 del PDF) -->
+        <div id="tab-things" class="tab-content">
+            <div class="section">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h2 style="margin: 0;">Discovered Atlas Things</h2>
+                    <button id="btn-scan-things" class="btn-sm btn-primary">🔄 Scan / Refresh Space</button>
+                </div>
+                <table id="things-table">
+                    <thead>
+                        <tr>
+                            <th>Thing ID</th>
+                            <th>Thing Name</th>
+                            <th>IP Address</th>
+                            <th>Space ID</th>
+                            <th>Entities</th>
+                            <th>Heartbeat</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="things-body">
+                        <tr><td colspan="7" style="text-align:center; color:#777; padding:16px;">Scanning Smart Space for Atlas Things...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 2. Services Tab (Tabella dei servizi scoperti in ordine alfabetico come da PDF) -->
+        <div id="tab-services" class="tab-content">
+            <div class="section">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h2 style="margin: 0;">Available Services</h2>
+                    <button id="btn-scan-services" class="btn-sm btn-primary">🔄 Scan / Refresh</button>
+                </div>
+                <table id="services-table">
+                    <thead>
+                        <tr>
+                            <th>Thing ID</th>
+                            <th>Entity</th>
+                            <th>Service Name</th>
+                            <th>Type</th>
+                            <th>Inputs</th>
+                            <th>Return</th>
+                        </tr>
+                    </thead>
+                    <tbody id="services-body">
+                        <tr><td colspan="6">Loading services from Atlas...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 3. Relationships Tab (Requisito 2 del PDF) -->
+        <div id="tab-relationships" class="tab-content">
+            <div class="section">
+                <h2>Discovered Relationships</h2>
+                <div id="relationships-container">
+                    <div class="placeholder-box">
+                        <strong>Relationships Explorer</strong><br>
+                        No explicit inter-service relationships announced yet. You can compose Order-based (RUN A THEN B) and Condition-based (IF A DO B ELSE C) relationships using the Blockly Editor in the Apps tab.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Apps Tab (App Manager & Blockly Editor) -->
+        <div id="tab-apps" class="tab-content active">
+
+            <!-- VISTA 4A: App Manager List View (Requisito 4) -->
+            <div id="apps-manager-view">
+                <div class="section">
+                    <h2>IoT Application Manager</h2>
+                    <p class="subtitle" style="margin-bottom: 8px;">Create, upload, inspect, activate and manage your Atlas IoT Applications.</p>
+                    
+                    <div class="manager-actions">
+                        <div>
+                            <button id="btn-start-new-app" class="btn-primary">+ Start New App</button>
+                            <button id="btn-trigger-upload" class="btn-secondary">📁 Upload App (.iot)</button>
+                            <input type="file" id="app-file-input" accept=".iot" style="display: none;">
+                        </div>
+                        <span class="dir-badge">Atlas Working Dir: <code id="working-dir-display">./apps/</code></span>
+                    </div>
+
+                    <table id="saved-apps-table">
+                        <thead>
+                            <tr>
+                                <th>App Name</th>
+                                <th>File Name (.iot)</th>
+                                <th>Last Modified</th>
+                                <th style="width: 220px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="saved-apps-body">
+                            <tr><td colspan="4" style="text-align:center; color:#777; padding:16px;">Loading saved apps from Atlas working directory...</td></tr>
+                        </tbody>
+                    </table>
+                    <p style="font-size: 11px; color: #888; margin-top: 6px;">💡 <em>Tip: Double-click any app row to open it directly in the App Editor.</em></p>
+                </div>
+            </div>
+
+            <!-- VISTA 4B: App Editor View (Requisito 3 - Blockly) -->
+            <div id="apps-editor-view" style="display: none;">
+                <div class="section">
+                    <div class="editor-header">
+                        <button id="btn-back-to-apps" class="btn-sm btn-secondary">◀ Back to Apps List</button>
+                        <h2 style="margin: 0;">Editing: <span id="current-app-name" style="color: #0056b3;">New App</span> <small id="current-app-file" style="color:#777; font-size:12px;">(unsaved)</small></h2>
+                    </div>
+
+                    <div class="controls" style="margin-bottom: 8px;">
+                        <button id="btn-save-app" class="btn-success">💾 Save App</button>
+                        <button id="btn-finalize-app" class="btn-primary">✔ Finalize App</button>
+                        <button id="btn-run" class="btn-primary">▶ Run</button>
+                        <button id="btn-stop" class="btn-danger" disabled>⏹ Stop</button>
+                        <button id="btn-clear" class="btn-secondary">Clear Editor</button>
+                    </div>
+
+                    <!-- Blockly Workspace Container -->
+                    <div id="blocklyDiv"></div>
+                </div>
+
+                <!-- Generated Code Preview -->
+                <div class="section">
+                    <h3>Generated Python Code</h3>
+                    <pre id="code-preview" class="code-preview"># Drag blocks above to see the generated Python code...</pre>
+                </div>
+            </div>
+
+            <!-- Device & Status (raggruppato per device fisico: grandezza o stato) -->
+            <div class="section">
+                <h2>Device & Status</h2>
+                <div id="telemetry-display" class="telemetry-grid">
+                    <div style="color: #777; font-size: 13px;">Waiting for devices...</div>
+                </div>
+
+                <h3>Execution Logs</h3>
+                <pre id="log-output">Dashboard ready. Waiting for execution...</pre>
+            </div>
+
+            <!-- STATUS PANEL FISSO IN BASSO (Requisito 4) -->
+            <div class="section" style="border-top: 2px solid #0056b3; padding-top: 14px; margin-top: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <h2 style="margin: 0;">App Status Panel</h2>
+                    <span style="font-size: 11px; color:#666;">Shows all active, completed and stopped applications</span>
+                </div>
+                <table id="status-panel-table">
+                    <thead>
+                        <tr>
+                            <th>Application Name</th>
+                            <th>Filename</th>
+                            <th>Start Time</th>
+                            <th>Status</th>
+                            <th style="width: 100px;">Control</th>
+                        </tr>
+                    </thead>
+                    <tbody id="status-panel-body">
+                        <tr><td colspan="5" style="text-align:center; color:#777; padding: 10px;">No applications activated yet.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Blockly Core and Python Generator loaded from CDN -->
+    <script src="https://unpkg.com/blockly/blockly.min.js"></script>
+    <script src="https://unpkg.com/blockly/python_compressed.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
