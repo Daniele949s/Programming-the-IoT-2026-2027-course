@@ -233,7 +233,7 @@
 					<Name>Set_Red_LED</Name>
 					<AppCategory>Lighting</AppCategory>
 					<Type>Action</Type>
-					<Keywords>channel=red,options=ON:1|OFF:0</Keywords>
+					<Keywords>channel=red,options=0|1</Keywords>
 					<Description>Controls the Red LED channel</Description>
 					<Contextual_Constraints>
 						<Time_Window>30seconds</Time_Window>
@@ -268,7 +268,7 @@
 					<Name>Set_Yellow_LED</Name>
 					<AppCategory>Lighting</AppCategory>
 					<Type>Action</Type>
-					<Keywords>channel=yellow,options=ON:1|OFF:0</Keywords>
+					<Keywords>channel=yellow,options=0|1</Keywords>
 					<Description>Controls the Yellow LED channel</Description>
 					<Contextual_Constraints>
 						<Time_Window>30seconds</Time_Window>
@@ -303,7 +303,7 @@
 					<Name>Set_Green_LED</Name>
 					<AppCategory>Lighting</AppCategory>
 					<Type>Action</Type>
-					<Keywords>channel=green,options=ON:1|OFF:0</Keywords>
+					<Keywords>channel=green,options=0|1</Keywords>
 					<Description>Controls the Green LED channel</Description>
 					<Contextual_Constraints>
 						<Time_Window>30seconds</Time_Window>

@@ -26,9 +26,9 @@ HEARTBEAT_INTERVAL = float(os.environ.get("ATLAS_HEARTBEAT_INTERVAL", 3.0))
 ENV_THING_OFFLINE_SEC = float(os.environ["ATLAS_THING_OFFLINE_SEC"]) if "ATLAS_THING_OFFLINE_SEC" in os.environ else None
 ENV_THING_TTL = float(os.environ["ATLAS_THING_TTL"]) if "ATLAS_THING_TTL" in os.environ else None
 ENV_SERVICE_TTL = float(os.environ["ATLAS_SERVICE_TTL"]) if "ATLAS_SERVICE_TTL" in os.environ else None
-DEFAULT_THING_OFFLINE_SEC = 45.0
-DEFAULT_THING_TTL = 75.0
-DEFAULT_SERVICE_TTL = 90.0
+DEFAULT_THING_OFFLINE_SEC = 25.0
+DEFAULT_THING_TTL = 45.0
+DEFAULT_SERVICE_TTL = 50.0
 
 # Directory di lavoro fissa Atlas (Requirement 4)
 APPS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'apps')
@@ -839,7 +839,7 @@ def get_app_statuses():
 # DISCOVERY & HEARTBEAT MONITORING (UDP Multicast + Sync Live)
 # -------------------------------------------------------------
 def _parse_typed_pairs(segment):
-    cleaned = [p.strip().strip('*').strip('"').strip("'") for p in segment.split(",")]
+    cleaned = [p.strip().strip('*').strip('"').strip("'") for p in re.split(r'[|,]', segment)]
     tokens = [p for p in cleaned if p and p.upper() != "NULL"]
     pairs = []
     i = 0
@@ -1248,6 +1248,7 @@ class EdgeHandler(SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
         super().end_headers()
 
     def do_OPTIONS(self):

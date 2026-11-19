@@ -286,9 +286,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Dynamic Telemetry Grid & Cards */
 .telemetry-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 260px));
+    gap: 14px;
     background-color: #f8f9fa;
     border: 1px solid #dee2e6;
     border-left: 4px solid #0056b3;
@@ -296,15 +296,20 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
     border-radius: 4px;
     margin-bottom: 12px;
     min-height: 48px;
-    align-items: center;
+    align-items: stretch;
 }
 
 .telemetry-card {
     background: #ffffff;
     border: 1px solid #ced4da;
     border-radius: 4px;
-    padding: 8px 12px;
-    min-width: 170px;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 130px;
+    min-height: 130px;
     box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
 

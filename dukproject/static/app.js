@@ -269,19 +269,23 @@ function _formatPyArg(val, ptype) {
 
 function _buildFieldDef(i, ptype, options) {
     const name = `PARAM_${i}`;
-    if (Array.isArray(options) && options.length > 0) {
-        return {
-            "type": "field_dropdown",
-            "name": name,
-            "options": options.map(o => [String(o.label), String(o.value)])
-        };
-    }
     const pt = String(ptype || '').toLowerCase();
+    const hasOpts = Array.isArray(options) && options.length > 0;
+    const isBinaryOpts = hasOpts &&
+        options.every(o => ['0', '1', 'true', 'false'].includes(String(o.value).toLowerCase()));
+
     if (pt === 'bool' || pt === 'boolean') {
         return {
             "type": "field_dropdown",
             "name": name,
-            "options": [["True (1)", "1"], ["False (0)", "0"]]
+            "options": [["0", "0"], ["1", "1"]]
+        };
+    }
+    if (hasOpts && !isBinaryOpts) {
+        return {
+            "type": "field_dropdown",
+            "name": name,
+            "options": options.map(o => [String(o.label), String(o.value)])
         };
     }
     if (pt === 'string') {
