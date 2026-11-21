@@ -924,7 +924,7 @@ def _remove_thing_locked(thing_id):
     REGISTERED_SERVICES[:] = [s for s in REGISTERED_SERVICES if s.get("thing") != thing_id]
     DISCOVERED_RELATIONSHIPS[:] = [
         r for r in DISCOVERED_RELATIONSHIPS
-        if (r.get("Thing ID") or r.get("Thing_ATID") or r.get("thing_id")) != thing_id
+        if r.get("thing") != thing_id and r.get("fs_thing") != thing_id and r.get("ss_thing") != thing_id
     ]
     for key in [k for k, d in DEVICE_STATUS.items() if d.get("thing") == thing_id]:
         del DEVICE_STATUS[key]
@@ -993,6 +993,7 @@ def process_tweet(tweet, source_ip=None):
                 "last_seen": now,
                 "cycle_start": now,
                 "cycle_services": set(),
+                "cycle_relationships": set(),
                 "observed_cycle_sec": None,
                 "cycles_seen": 0
             }
@@ -1085,8 +1086,22 @@ def process_tweet(tweet, source_ip=None):
                             print(f"[Heartbeat] Servizio {thing_id}.{s['name']} assente per 2 cicli -> rimosso")
                         if to_remove:
                             _prune_orphan_devices(thing_id)
+                        seen_rels = tentry.get("cycle_relationships", set())
+                        rels_to_remove = []
+                        for r in DISCOVERED_RELATIONSHIPS:
+                            if r.get("thing") == thing_id:
+                                if r.get("name") in seen_rels:
+                                    r["missed_cycles"] = 0
+                                else:
+                                    r["missed_cycles"] = r.get("missed_cycles", 0) + 1
+                                    if r["missed_cycles"] >= 2:
+                                        rels_to_remove.append(r)
+                        for r in rels_to_remove:
+                            DISCOVERED_RELATIONSHIPS.remove(r)
+                            print(f"[Heartbeat] Relazione {thing_id}.{r['name']} assente per 2 cicli -> rimossa")
                     tentry["cycle_start"] = now
                     tentry["cycle_services"] = set()
+                    tentry["cycle_relationships"] = set()
 
         elif "Service" in tweet_type:
             svc_name = tweet.get("Name") or tweet.get("Service Name")
@@ -1104,9 +1119,38 @@ def process_tweet(tweet, source_ip=None):
                 )
 
         elif "Relationship" in tweet_type:
-            if tweet not in DISCOVERED_RELATIONSHIPS:
-                DISCOVERED_RELATIONSHIPS.append(tweet)
-                print(f"[Discovery] Nuova Relazione rilevata: {tweet}")
+            fs_name = str(tweet.get("FS name") or tweet.get("First Service") or tweet.get("Input1") or "").strip()
+            ss_name = str(tweet.get("SS name") or tweet.get("Second Service") or tweet.get("Input2") or "").strip()
+            rel_name = str(tweet.get("Name") or tweet.get("Relationship ID") or (f"{fs_name}_to_{ss_name}" if fs_name and ss_name else "")).strip()
+            if rel_name and fs_name and ss_name:
+                fs_thing = str(tweet.get("FS tID") or thing_id).strip()
+                ss_thing = str(tweet.get("SS tID") or thing_id).strip()
+                raw_type = str(tweet.get("Type") or tweet.get("type") or "").strip()
+                tl = raw_type.lower()
+                kind = "condition" if ("cond" in tl or tl == "if") else "order"
+                tentry.setdefault("cycle_relationships", set()).add(rel_name)
+                rel_fields = {
+                    "name": rel_name,
+                    "thing": thing_id,
+                    "space": space_id,
+                    "type": raw_type or kind,
+                    "kind": kind,
+                    "category": str(tweet.get("Category") or "").strip(),
+                    "owner": str(tweet.get("Owner") or "").strip(),
+                    "description": str(tweet.get("Description") or "").strip(),
+                    "fs_name": fs_name,
+                    "ss_name": ss_name,
+                    "fs_thing": fs_thing,
+                    "ss_thing": ss_thing,
+                    "last_seen": now,
+                    "missed_cycles": 0
+                }
+                existing_rel = next((r for r in DISCOVERED_RELATIONSHIPS if r.get("thing") == thing_id and r.get("name") == rel_name), None)
+                if existing_rel:
+                    existing_rel.update(rel_fields)
+                else:
+                    DISCOVERED_RELATIONSHIPS.append(rel_fields)
+                    print(f"[Discovery] Nuova Relazione rilevata: {thing_id}.{rel_name} [{kind}] ({fs_thing}.{fs_name} -> {ss_thing}.{ss_name})")
 
 
 def _get_thing_ttls(info):
@@ -1153,6 +1197,15 @@ def start_heartbeat_monitor():
                         print(f"[Heartbeat] Servizio {s['thing']}.{s['name']} scaduto -> eliminato")
                     if len(REGISTERED_SERVICES) != before:
                         _prune_orphan_devices()
+
+                expired_rels = [
+                    r for r in DISCOVERED_RELATIONSHIPS
+                    if (now - r.get("last_seen", now)) > _get_thing_ttls(DISCOVERED_THINGS.get(r.get("thing", ""), {}))[2]
+                ]
+                if expired_rels:
+                    DISCOVERED_RELATIONSHIPS[:] = [r for r in DISCOVERED_RELATIONSHIPS if r not in expired_rels]
+                    for r in expired_rels:
+                        print(f"[Heartbeat] Relazione {r['thing']}.{r['name']} scaduta -> eliminata")
 
     t = threading.Thread(target=monitor, daemon=True)
     t.start()
@@ -1299,7 +1352,30 @@ class EdgeHandler(SimpleHTTPRequestHandler):
 
         elif path == '/api/relationships':
             with STATE_LOCK:
-                rels = list(DISCOVERED_RELATIONSHIPS)
+                svc_index = {(s["thing"], s["name"]) for s in REGISTERED_SERVICES}
+                rels = []
+                for r in sorted(DISCOVERED_RELATIONSHIPS, key=lambda x: (x.get("thing", ""), x.get("name", "").lower())):
+                    fs_on = r["fs_thing"] in DISCOVERED_THINGS and DISCOVERED_THINGS[r["fs_thing"]].get("status") != "offline"
+                    ss_on = r["ss_thing"] in DISCOVERED_THINGS and DISCOVERED_THINGS[r["ss_thing"]].get("status") != "offline"
+                    fs_avail = fs_on and ((r["fs_thing"], r["fs_name"]) in svc_index)
+                    ss_avail = ss_on and ((r["ss_thing"], r["ss_name"]) in svc_index)
+                    rels.append({
+                        "name": r["name"],
+                        "thing": r["thing"],
+                        "space": r.get("space", ""),
+                        "type": r.get("type", ""),
+                        "kind": r.get("kind", "order"),
+                        "category": r.get("category", ""),
+                        "owner": r.get("owner", ""),
+                        "description": r.get("description", ""),
+                        "fs_name": r["fs_name"],
+                        "ss_name": r["ss_name"],
+                        "fs_thing": r["fs_thing"],
+                        "ss_thing": r["ss_thing"],
+                        "fs_available": fs_avail,
+                        "ss_available": ss_avail,
+                        "ready": fs_avail and ss_avail
+                    })
             self._send_json({'relationships': rels})
 
         elif path == '/api/telemetry':

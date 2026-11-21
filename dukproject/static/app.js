@@ -2,6 +2,7 @@ let workspace = null;
 let editorPollTimer = null;
 let lastServicesSig = "";
 let discoveredServices = [];
+let discoveredRelationships = [];
 
 // Stato dell'applicazione aperta nell'editor
 let currentApp = {
@@ -25,6 +26,7 @@ window.addEventListener('load', () => {
     fetchMeta();
     fetchThings();
     fetchServices();
+    fetchRelationships();
     fetchSavedApps();
     fetchAppStatus();
     fetchTelemetry();
@@ -34,7 +36,7 @@ window.addEventListener('load', () => {
     setInterval(() => { fetchThings(); fetchMeta(); }, 3000);
     setInterval(fetchTelemetry, 1500);
     setInterval(fetchAppStatus, 1500);
-    setInterval(fetchRelationships, 4000);
+    setInterval(fetchRelationships, 2500);
 
     // Controlli App Manager
     document.getElementById('btn-start-new-app').addEventListener('click', startNewApp);
@@ -110,20 +112,46 @@ function fetchRelationships() {
     fetch('/api/relationships')
         .then(res => res.json())
         .then(data => {
-            const container = document.getElementById('relationships-container');
-            if (!container) return;
             const rels = data.relationships || [];
-            if (rels.length === 0) {
-                container.innerHTML = `<div class="placeholder-box"><strong>Relationships Explorer</strong><br>No explicit inter-service relationships announced yet. Compose logic in the Blockly Editor under the Apps tab.</div>`;
-                return;
+            discoveredRelationships = rels;
+
+            const container = document.getElementById('relationships-container');
+            if (container) {
+                if (rels.length === 0) {
+                    container.innerHTML = `<div class="placeholder-box"><strong>Relationships Explorer</strong><br>No explicit inter-service relationships announced yet. Compose logic in the Blockly Editor under the Apps tab.</div>`;
+                } else {
+                    container.innerHTML = rels.map(r => {
+                        const isCond = r.kind === 'condition';
+                        const kindLabel = isCond ? 'Condition' : 'Order';
+                        const statusBadge = r.ready
+                            ? `<span class="badge badge-active">Ready</span>`
+                            : `<span class="badge badge-offline">Unavailable</span>`;
+                        const fsClass = r.fs_available ? '' : ' missing';
+                        const ssClass = r.ss_available ? '' : ' missing';
+                        const arrowLabel = r.type || kindLabel.toLowerCase();
+                        return `
+                            <div class="rel-card ${r.ready ? '' : 'unavailable'}">
+                                <div class="rel-card-header">
+                                    <div>
+                                        <span class="rel-badge-kind ${r.kind}">${kindLabel}</span>
+                                        <strong>${escapeHtml(r.name)}</strong>
+                                        <span style="color:#666; font-size:12px;">(${escapeHtml(r.thing)})</span>
+                                    </div>
+                                    ${statusBadge}
+                                </div>
+                                <div class="rel-flow">
+                                    <span class="rel-node${fsClass}">${escapeHtml(r.fs_thing)}.${escapeHtml(r.fs_name)}</span>
+                                    <span class="rel-arrow">──(${escapeHtml(arrowLabel)})──▶</span>
+                                    <span class="rel-node${ssClass}">${escapeHtml(r.ss_thing)}.${escapeHtml(r.ss_name)}</span>
+                                </div>
+                                ${r.description ? `<div class="rel-desc">${escapeHtml(r.description)}</div>` : ''}
+                            </div>
+                        `;
+                    }).join('');
+                }
             }
-            container.innerHTML = rels.map(r => `
-                <div class="placeholder-box" style="margin-bottom:8px;">
-                    <strong>${escapeHtml(r.Name || r['Relationship ID'] || 'Relationship')}</strong>
-                    (${escapeHtml(r['Thing ID'] || '--')})<br>
-                    <code>${escapeHtml(JSON.stringify(r))}</code>
-                </div>
-            `).join('');
+
+            syncDynamicBlocks();
         })
         .catch(err => console.warn('Error fetching relationships:', err));
 }
@@ -188,6 +216,7 @@ function initBlockly() {
         "contents": [
             { "kind": "category", "name": "Sensors", "colour": "210", "contents": [] },
             { "kind": "category", "name": "Actuators", "colour": "120", "contents": [] },
+            { "kind": "category", "name": "Relationships", "colour": "290", "contents": [] },
             {
                 "kind": "category",
                 "name": "Logic",
@@ -252,6 +281,10 @@ function getServiceBlockType(s) {
     return `atlas_${sanitizePyIdent(s.thing)}_${sanitizePyIdent(s.name)}`.toLowerCase();
 }
 
+function getRelationshipBlockType(r) {
+    return `atlas_rel_${sanitizePyIdent(r.thing)}_${sanitizePyIdent(r.name)}`.toLowerCase();
+}
+
 function isSensorService(s) {
     const t = String(s.atlas_type || s.type || '').trim().toLowerCase();
     const ret = String(s.return || 'void').trim().toLowerCase();
@@ -267,8 +300,8 @@ function _formatPyArg(val, ptype) {
     return JSON.stringify(strVal);
 }
 
-function _buildFieldDef(i, ptype, options) {
-    const name = `PARAM_${i}`;
+function _buildFieldDef(i, ptype, options, prefix = 'PARAM') {
+    const name = `${prefix}_${i}`;
     const pt = String(ptype || '').toLowerCase();
     const hasOpts = Array.isArray(options) && options.length > 0;
     const isBinaryOpts = hasOpts &&
@@ -294,6 +327,46 @@ function _buildFieldDef(i, ptype, options) {
     return { "type": "field_number", "name": name, "value": 0 };
 }
 
+function _buildServiceCallSpec(s, prefix) {
+    const numInputs = s.inputs !== undefined ? s.inputs : (s.num_inputs || 0);
+    const params = Array.isArray(s.params) ? s.params : [];
+    const paramTypes = Array.isArray(s.param_types) ? s.param_types : [];
+    const options = Array.isArray(s.options) ? s.options : [];
+    const args = [];
+    let text = `${s.thing}.${s.name}(`;
+    for (let i = 0; i < numInputs; i++) {
+        const pLabel = params[i] || `p${i + 1}`;
+        const pType = paramTypes[i] || 'int';
+        args.push(_buildFieldDef(i, pType, options, prefix));
+        text += ` ${pLabel}: %${i + 1}`;
+        if (i < numInputs - 1) text += ',';
+    }
+    text += numInputs > 0 ? ' )' : ')';
+    return { text, args, numInputs, paramTypes };
+}
+
+function _buildCompareValueField(retType) {
+    const rt = String(retType || '').toLowerCase();
+    if (rt === 'bool' || rt === 'boolean') {
+        return { "type": "field_dropdown", "name": "REL_VAL", "options": [["0", "0"], ["1", "1"]] };
+    }
+    if (rt === 'string') {
+        return { "type": "field_input", "name": "REL_VAL", "text": "" };
+    }
+    return { "type": "field_number", "name": "REL_VAL", "value": 0 };
+}
+
+function _readCallArgs(block, s, prefix) {
+    const numInputs = s.inputs !== undefined ? s.inputs : (s.num_inputs || 0);
+    const paramTypes = Array.isArray(s.param_types) ? s.param_types : [];
+    const callArgs = [];
+    for (let i = 0; i < numInputs; i++) {
+        const rawVal = block.getFieldValue(`${prefix}_${i}`);
+        callArgs.push(_formatPyArg(rawVal, paramTypes[i] || 'int'));
+    }
+    return `${sanitizePyIdent(s.thing)}.${sanitizePyIdent(s.name)}(${callArgs.join(', ')})`;
+}
+
 function _buildTooltip(s, thingId, isSensor) {
     const parts = [];
     if (s.description) parts.push(s.description);
@@ -304,14 +377,21 @@ function _buildTooltip(s, thingId, isSensor) {
     return parts.length > 0 ? parts.join(' • ') : `${thingId}.${s.name}`;
 }
 
-function syncDynamicBlocks(services) {
-    const sig = services.map(s => [
+function syncDynamicBlocks(services = discoveredServices, relationships = discoveredRelationships) {
+    const svcMap = new Map(services.map(s => [`${s.thing}::${s.name}`, s]));
+    const svcSig = services.map(s => [
         s.thing || '', s.entity || '', s.name, s.type || '', s.atlas_type || '',
         s.inputs !== undefined ? s.inputs : 0, (s.params || []).join(','),
         (s.param_types || []).join(','), s.return || 'void',
         s.output_label || '', s.unit || '', s.channel || '', s.role || '',
         JSON.stringify(s.options || []), s.app_category || '', s.description || ''
     ].join('|')).join(';');
+    const relSig = relationships.map(r => [
+        r.thing || '', r.name || '', r.kind || '', r.type || '',
+        r.fs_thing || '', r.fs_name || '', r.ss_thing || '', r.ss_name || '',
+        r.ready ? '1' : '0', r.description || ''
+    ].join('|')).join(';');
+    const sig = `${svcSig}##${relSig}`;
 
     if (sig === lastServicesSig) return;
     lastServicesSig = sig;
@@ -374,6 +454,68 @@ function syncDynamicBlocks(services) {
         }
     });
 
+    relationships.forEach(r => {
+        const fsSvc = svcMap.get(`${r.fs_thing}::${r.fs_name}`);
+        const ssSvc = svcMap.get(`${r.ss_thing}::${r.ss_name}`);
+        if (!r.ready || !fsSvc || !ssSvc) return;
+
+        const blockType = getRelationshipBlockType(r);
+        const fsCall = _buildServiceCallSpec(fsSvc, 'FS_PARAM');
+        const ssCall = _buildServiceCallSpec(ssSvc, 'SS_PARAM');
+
+        const blockDef = {
+            "type": blockType,
+            "colour": 290,
+            "previousStatement": null,
+            "nextStatement": null,
+            "tooltip": r.description || `${r.name}: ${r.fs_thing}.${r.fs_name} -> ${r.ss_thing}.${r.ss_name}`
+        };
+
+        if (r.kind === 'condition') {
+            const retType = String(fsSvc.return || '').toLowerCase();
+            const isEqDefault = (retType === 'string' || retType === 'bool' || retType === 'boolean');
+            const opOptions = isEqDefault
+                ? [["==", "=="], ["!=", "!="], ["<", "<"], ["<=", "<="], [">=", ">="], [">", ">"]]
+                : [["<", "<"], ["<=", "<="], ["==", "=="], ["!=", "!="], [">=", ">="], [">", ">"]];
+            const opIdx = fsCall.args.length + 1;
+            const valIdx = fsCall.args.length + 2;
+            const unitSuffix = fsSvc.unit ? ` ${fsSvc.unit}` : '';
+            blockDef.message0 = `🔗 [Condition] ${r.name}`;
+            blockDef.message1 = `IF ${fsCall.text} %${opIdx} %${valIdx}${unitSuffix}`;
+            blockDef.args1 = [
+                ...fsCall.args,
+                { "type": "field_dropdown", "name": "REL_OP", "options": opOptions },
+                _buildCompareValueField(retType)
+            ];
+            blockDef.message2 = `THEN ${ssCall.text}`;
+            if (ssCall.args.length > 0) blockDef.args2 = ssCall.args;
+        } else {
+            blockDef.message0 = `🔗 [Order] ${r.name}`;
+            blockDef.message1 = `RUN ${fsCall.text}`;
+            if (fsCall.args.length > 0) blockDef.args1 = fsCall.args;
+            blockDef.message2 = `THEN ${ssCall.text}`;
+            if (ssCall.args.length > 0) blockDef.args2 = ssCall.args;
+        }
+
+        defineBlock(blockDef);
+
+        if (pyGen) {
+            const fn = function(block, generator) {
+                const indent = (generator && generator.INDENT) || (pyGen && pyGen.INDENT) || '  ';
+                const fsExpr = _readCallArgs(block, fsSvc, 'FS_PARAM');
+                const ssExpr = _readCallArgs(block, ssSvc, 'SS_PARAM');
+                if (r.kind === 'condition') {
+                    const op = block.getFieldValue('REL_OP') || '<';
+                    const cmpRaw = block.getFieldValue('REL_VAL');
+                    const cmpVal = _formatPyArg(cmpRaw, fsSvc.return || 'float');
+                    return `_rel_val = ${fsExpr}\nif _rel_val is not None and _rel_val ${op} ${cmpVal}:\n${indent}${ssExpr}\n`;
+                }
+                return `if ${fsExpr} is not None:\n${indent}${ssExpr}\n`;
+            };
+            pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
+        }
+    });
+
     updateToolbox();
 }
 
@@ -393,6 +535,8 @@ function updateToolbox() {
     if (!workspace) return;
     const sensorBlocks = [];
     const actuatorBlocks = [];
+    const relationshipBlocks = [];
+    const svcSet = new Set(discoveredServices.map(s => `${s.thing}::${s.name}`));
 
     discoveredServices.forEach(s => {
         const blockType = getServiceBlockType(s);
@@ -403,11 +547,18 @@ function updateToolbox() {
         }
     });
 
+    discoveredRelationships.forEach(r => {
+        if (r.ready && svcSet.has(`${r.fs_thing}::${r.fs_name}`) && svcSet.has(`${r.ss_thing}::${r.ss_name}`)) {
+            relationshipBlocks.push({ "kind": "block", "type": getRelationshipBlockType(r) });
+        }
+    });
+
     workspace.updateToolbox({
         "kind": "categoryToolbox",
         "contents": [
             { "kind": "category", "name": "Sensors", "colour": "210", "contents": sensorBlocks },
             { "kind": "category", "name": "Actuators", "colour": "120", "contents": actuatorBlocks },
+            { "kind": "category", "name": "Relationships", "colour": "290", "contents": relationshipBlocks },
             {
                 "kind": "category",
                 "name": "Logic",

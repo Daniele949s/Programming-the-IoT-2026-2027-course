@@ -156,7 +156,31 @@
 				<Number_UnboundedServices>0</Number_UnboundedServices>
 			</UnboundedService>
 			<Relationships>
-				<Number_Relationships>0</Number_Relationships>
+				<Relationship_1>
+					<Name>Boot_Then_Measure</Name>
+					<Establisher>Group</Establisher>
+					<Description>Run Read_Distance after Boot_Diagnostics completes</Description>
+					<type>order</type>
+					<Input1>Boot_Diagnostics</Input1>
+					<Input2>Read_Distance</Input2>
+				</Relationship_1>
+				<Relationship_2>
+					<Name>Proximity_Red_Alert</Name>
+					<Establisher>Group</Establisher>
+					<Description>Control Red LED conditionally based on Read_Distance output</Description>
+					<type>condition</type>
+					<Input1>Read_Distance</Input1>
+					<Input2>Set_Red_LED</Input2>
+				</Relationship_2>
+				<Relationship_3>
+					<Name>Proximity_Traffic_Light</Name>
+					<Establisher>Group</Establisher>
+					<Description>Control all LEDs conditionally based on Read_Distance output</Description>
+					<type>condition</type>
+					<Input1>Read_Distance</Input1>
+					<Input2>Set_Leds</Input2>
+				</Relationship_3>
+				<Number_Relationships>3</Number_Relationships>
 			</Relationships>
 		</Entity_1>
 		<Entity_2>
