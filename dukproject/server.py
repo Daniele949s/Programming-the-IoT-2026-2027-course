@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
 
 import ast
+import json
 import os
 import re
-import sys
-import json
-import time
 import socket
 import subprocess
+import sys
 import threading
+import time
 import webbrowser
-from urllib.parse import urlparse, parse_qs
-from threading import Timer
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
-PORT = 5001
+# -------------------------------------------------------------
+# 1. CONFIGURAZIONE E COSTANTI
+# -------------------------------------------------------------
+PORT = next((int(arg) for arg in sys.argv[1:] if arg.isdigit()), 5001)
 ATLAS_PORT = 6668
+MULTICAST_GROUP = "232.1.1.1"
+MULTICAST_PORT = 1235
 
-for arg in sys.argv[1:]:
-    if arg.isdigit():
-        PORT = int(arg)
+# Directory fisse di lavoro (Requirement 4) e file statici
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+APPS_DIR = os.path.join(BASE_DIR, "apps")
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+os.makedirs(APPS_DIR, exist_ok=True)
 
 # Heartbeat & TTL adattivi per Thing (sovrascrivibili via env per test)
 HEARTBEAT_INTERVAL = float(os.environ.get("ATLAS_HEARTBEAT_INTERVAL", 3.0))
@@ -30,68 +36,27 @@ DEFAULT_THING_OFFLINE_SEC = 25.0
 DEFAULT_THING_TTL = 45.0
 DEFAULT_SERVICE_TTL = 50.0
 
-# Directory di lavoro fissa Atlas (Requirement 4)
-APPS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'apps')
-os.makedirs(APPS_DIR, exist_ok=True)
+_TYPE_ALIASES = {
+    "int": "int", "integer": "int",
+    "float": "float", "double": "float",
+    "bool": "bool", "boolean": "bool",
+    "string": "string", "str": "string", "char": "string",
+    "void": "void",
+}
 
-# Strutture dati dinamiche: popolate ESCLUSIVAMENTE dai Tweet di Atlas
-DISCOVERED_THINGS = {}
-REGISTERED_SERVICES = []
-DISCOVERED_RELATIONSHIPS = []
+# -------------------------------------------------------------
+# 2. STATO RUNTIME GLOBALE & LOCK
+# -------------------------------------------------------------
+DISCOVERED_THINGS = {}        # thing_id -> metadati Thing, IP, entità, ciclo osservato
+REGISTERED_SERVICES = []      # lista servizi scoperti dai tweet Atlas
+DISCOVERED_RELATIONSHIPS = [] # lista relazioni scoperte dai tweet Atlas
+DEVICE_STATUS = {}            # "Thing.Entity" -> stato aggregato per Device & Status
 
-# Stato per singolo device fisico (Thing.Entity), NON per singolo metodo
-DEVICE_STATUS = {}
-
-# App Lifecycle & Editor Run State
-ACTIVE_APPS = {}
+ACTIVE_APPS = {}              # filename -> stato esecuzione app attivate (Status Panel)
 EDITOR_RUN = {"thread": None, "stop_event": None, "status": "idle", "logs": []}
 
 STATE_LOCK = threading.RLock()
 EXEC_LOCK = threading.Lock()
-
-
-class _AppStopped(Exception):
-    """Segnale interno per interrompere istantaneamente l'esecuzione allo STOP."""
-
-
-class _SafeTime:
-    """Wrapper per time con sleep interrompibile allo STOP."""
-    def __init__(self, stop_event):
-        self._stop_event = stop_event
-
-    def sleep(self, seconds):
-        if self._stop_event and self._stop_event.wait(max(0.0, float(seconds))):
-            raise _AppStopped()
-
-    def __getattr__(self, name):
-        return getattr(time, name)
-
-
-class _LoopStopTransformer(ast.NodeTransformer):
-    """Inietta il controllo is_stopped() in tutti i cicli While/For generati da Blockly."""
-    def _stop_check(self):
-        return ast.Call(func=ast.Name(id='is_stopped', ctx=ast.Load()), args=[], keywords=[])
-
-    def visit_While(self, node):
-        self.generic_visit(node)
-        node.test = ast.BoolOp(
-            op=ast.And(),
-            values=[ast.UnaryOp(op=ast.Not(), operand=self._stop_check()), node.test]
-        )
-        node.body.insert(0, ast.If(test=self._stop_check(), body=[ast.Break()], orelse=[]))
-        return node
-
-    def visit_For(self, node):
-        self.generic_visit(node)
-        node.body.insert(0, ast.If(test=self._stop_check(), body=[ast.Break()], orelse=[]))
-        return node
-
-
-def compile_interruptible(code):
-    tree = ast.parse(code, filename="<iot_app>", mode="exec")
-    tree = _LoopStopTransformer().visit(tree)
-    ast.fix_missing_locations(tree)
-    return compile(tree, "<iot_app>", "exec")
 
 
 def get_all_local_ips():
@@ -100,15 +65,15 @@ def get_all_local_ips():
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
             ip = info[4][0]
-            if ip and not ip.startswith('127.'):
+            if ip and not ip.startswith("127."):
                 ips.add(ip)
     except Exception:
         pass
     try:
-        out = subprocess.check_output(['ifconfig'], text=True, stderr=subprocess.DEVNULL)
-        for match in re.finditer(r'inet (\d+\.\d+\.\d+\.\d+)', out):
+        out = subprocess.check_output(["ifconfig"], text=True, stderr=subprocess.DEVNULL)
+        for match in re.finditer(r"inet (\d+\.\d+\.\d+\.\d+)", out):
             ip = match.group(1)
-            if not ip.startswith('127.'):
+            if not ip.startswith("127."):
                 ips.add(ip)
     except Exception:
         pass
@@ -123,8 +88,7 @@ def get_local_ip():
             for t in DISCOVERED_THINGS.values()
             if t.get("ip") and not t["ip"].startswith("127.")
         ]
-    targets = thing_targets + [("8.8.8.8", 80), ("192.168.1.1", 80)]
-    for host, port in targets:
+    for host, port in thing_targets + [("8.8.8.8", 80), ("192.168.1.1", 80)]:
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 s.connect((host, port))
@@ -138,29 +102,19 @@ def get_local_ip():
 
 
 # -------------------------------------------------------------
-# PARSING METADATI DDL & STATO DEVICE ("Device & Status")
+# 4. METADATI DDL & STATO DEVICE ("Device & Status")
 # -------------------------------------------------------------
-_TYPE_ALIASES = {
-    "int": "int", "integer": "int",
-    "float": "float", "double": "float",
-    "bool": "bool", "boolean": "bool",
-    "string": "string", "str": "string", "char": "string",
-    "void": "void",
-}
-
-
 def sanitize_py_ident(raw):
-    cleaned = re.sub(r'[^A-Za-z0-9_]', '_', str(raw or ''))
-    if not cleaned or cleaned[0].isdigit():
-        cleaned = '_' + cleaned
-    return cleaned
+    """Normalizza una stringa in identificatore Python valido."""
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "_", str(raw or ""))
+    return ("_" + cleaned) if (not cleaned or cleaned[0].isdigit()) else cleaned
 
 
 def _parse_keywords(raw_kw):
     """Estrae metadati strutturati key=value da <Keywords> senza alcuna euristica."""
     text = ",".join(str(x) for x in raw_kw) if isinstance(raw_kw, list) else str(raw_kw or "")
     meta = {"unit": "", "channel": "", "role": "", "label": "", "options": []}
-    for k, v in re.findall(r'([A-Za-z0-9_-]+)\s*=\s*([^,;\s]+)', text):
+    for k, v in re.findall(r"([A-Za-z0-9_-]+)\s*=\s*([^,;\s]+)", text):
         kl = k.lower()
         if kl == "options":
             opts = []
@@ -180,6 +134,7 @@ def _parse_keywords(raw_kw):
 
 
 def _is_truthy(val):
+    """Valuta se un valore di canale binario rappresenta stato attivo (ON / >0)."""
     if isinstance(val, bool):
         return val
     if isinstance(val, (int, float)):
@@ -194,23 +149,24 @@ def _is_truthy(val):
 
 
 def _is_binary_channel(val, cmeta):
+    """Determina dai metadati DDL se un canale attuatore è binario (0/1 o bool)."""
     if cmeta.get("unit"):
         return False
     opts = cmeta.get("options") or []
     if opts:
-        return all(str(o.get("value")) in ("0", "1", "true", "false", "True", "False") for o in opts)
+        return all(str(o.get("value")).lower() in ("0", "1", "true", "false") for o in opts)
     if cmeta.get("ptype") == "bool":
         return True
     return isinstance(val, bool)
 
 
 def _format_actuator_state(dev):
+    """Calcola etichetta e valore riepilogativo della card attuatore dai suoi canali."""
     channels = dev.get("channels", {})
     cmeta = dev.get("channel_meta", {})
     if not channels:
         return
-    all_bin = all(_is_binary_channel(v, cmeta.get(k, {})) for k, v in channels.items())
-    if all_bin:
+    if all(_is_binary_channel(v, cmeta.get(k, {})) for k, v in channels.items()):
         active = [k.replace("_", " ").title() for k, v in channels.items() if _is_truthy(v)]
         if len(channels) == 1 and next(iter(channels)).lower() in ("state", "value"):
             dev["label"] = "State"
@@ -225,22 +181,37 @@ def _format_actuator_state(dev):
             v_str = f"{v} {unit}".strip() if (v not in ("", None)) else "--"
             parts.append((k.replace("_", " ").title(), v_str))
         if len(parts) == 1:
-            dev["label"] = parts[0][0]
-            dev["value"] = parts[0][1]
+            dev["label"], dev["value"] = parts[0]
         else:
             dev["label"] = "Channels"
             dev["value"] = ", ".join(f"{k}: {v}" for k, v in parts)
 
 
+def _reset_device_channels_locked(dev, fallback_value="Ready"):
+    """Azzera i canali binari (a 0) e rimuove i non-binari di un device attuatore."""
+    cmeta = dev.get("channel_meta", {})
+    for ch in list(dev.get("channels", {}).keys()):
+        if _is_binary_channel(dev["channels"][ch], cmeta.get(ch, {})):
+            dev["channels"][ch] = 0
+        else:
+            dev["channels"].pop(ch, None)
+    if dev.get("channels"):
+        _format_actuator_state(dev)
+    else:
+        dev["label"] = "State"
+        dev["value"] = fallback_value
+
+
 def _resolve_entity_name(thing_id, entity_id):
-    thing = DISCOVERED_THINGS.get(thing_id, {})
-    for ent in thing.get("entities", []):
+    """Risolve il nome leggibile dell'Entity dai tweet Identity_Entity del Thing."""
+    for ent in DISCOVERED_THINGS.get(thing_id, {}).get("entities", []):
         if ent.get("id") == entity_id and ent.get("name"):
             return ent["name"]
     return entity_id
 
 
 def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
+    """Crea o aggiorna la voce fisica Thing.Entity in DEVICE_STATUS."""
     key = f"{thing_id}.{entity_id}"
     friendly_name = _resolve_entity_name(thing_id, entity_id)
     is_sensor = bool(svc_meta and svc_meta.get("type") == "Sensor")
@@ -262,7 +233,7 @@ def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
             "channels": {},
             "channel_meta": {},
             "online": True,
-            "updated_at": "Discovered"
+            "updated_at": "Discovered",
         }
         DEVICE_STATUS[key] = existing
     else:
@@ -270,13 +241,13 @@ def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
         existing["online"] = True
         if not is_sensor:
             existing["kind"] = "actuator"
-        elif existing.get("kind") == "sensor" and svc_meta:
-            if svc_meta.get("output_label") and not existing.get("readings"):
+        elif existing.get("kind") == "sensor" and svc_meta and not existing.get("readings"):
+            if svc_meta.get("output_label"):
                 existing["label"] = svc_meta["output_label"]
-            if unit and not existing.get("readings"):
+            if unit:
                 existing["unit"] = unit
 
-    # Pre-registra canali binari dichiarati nei metadati DDL (channel=... / bool / options=0|1)
+    # Pre-registra canali binari dichiarati nel DDL (channel=... / bool / options=0|1)
     if svc_meta and not is_sensor:
         opts = svc_meta.get("options") or []
         ptypes = svc_meta.get("param_types") or []
@@ -284,13 +255,12 @@ def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
         ch = svc_meta.get("channel") or (
             params[0] if len(params) == 1 and (opts or (ptypes and ptypes[0] == "bool")) else ""
         )
-        sunit = svc_meta.get("unit") or ""
         if ch:
             cmeta = existing["channel_meta"].setdefault(ch, {})
             if opts:
                 cmeta["options"] = opts
-            if sunit:
-                cmeta["unit"] = sunit
+            if svc_meta.get("unit"):
+                cmeta["unit"] = svc_meta["unit"]
             if ptypes:
                 cmeta["ptype"] = ptypes[0]
             if _is_binary_channel(0, cmeta):
@@ -300,6 +270,7 @@ def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
 
 
 def _update_device_after_call(thing_id, entity_id, service_name, svc_meta, inputs, parsed_val):
+    """Aggiorna lo stato del device fisico dopo l'invocazione di un servizio Atlas."""
     if not svc_meta:
         return
     is_sensor = svc_meta.get("type") == "Sensor"
@@ -310,9 +281,9 @@ def _update_device_after_call(thing_id, entity_id, service_name, svc_meta, input
         dev["online"] = True
 
         if is_sensor:
-            lbl = svc_meta.get("output_label") or service_name
-            unit = svc_meta.get("unit", "")
             if parsed_val is not None:
+                lbl = svc_meta.get("output_label") or service_name
+                unit = svc_meta.get("unit", "")
                 dev.setdefault("readings", {})[lbl] = {"value": parsed_val, "unit": unit}
                 dev["label"] = lbl
                 dev["unit"] = unit
@@ -320,48 +291,35 @@ def _update_device_after_call(thing_id, entity_id, service_name, svc_meta, input
             return
 
         if svc_meta.get("role") == "reset":
-            cmeta = dev.get("channel_meta", {})
-            for ch in list(dev.get("channels", {}).keys()):
-                if _is_binary_channel(dev["channels"][ch], cmeta.get(ch, {})):
-                    dev["channels"][ch] = 0
-                else:
-                    dev["channels"].pop(ch, None)
-            if dev.get("channels"):
-                _format_actuator_state(dev)
-            else:
-                dev["label"] = "State"
-                dev["value"] = "OFF"
+            _reset_device_channels_locked(dev, fallback_value="OFF")
             return
 
         if inputs:
             params = svc_meta.get("params") or []
             ptypes = svc_meta.get("param_types") or []
-            ch_override = svc_meta.get("channel") or ""
             opts = svc_meta.get("options") or []
             sunit = svc_meta.get("unit") or ""
             channels = dev.setdefault("channels", {})
             cmeta_map = dev.setdefault("channel_meta", {})
 
             if len(inputs) == 1:
-                ch_name = ch_override or (params[0] if params else service_name)
-                ptype = ptypes[0] if ptypes else ""
+                ch_name = svc_meta.get("channel") or (params[0] if params else service_name)
                 cm = cmeta_map.setdefault(ch_name, {})
                 if sunit:
                     cm["unit"] = sunit
                 if opts:
                     cm["options"] = opts
-                if ptype:
-                    cm["ptype"] = ptype
+                if ptypes:
+                    cm["ptype"] = ptypes[0]
                 channels[ch_name] = inputs[0]
             else:
                 for idx, val in enumerate(inputs):
                     ch_name = params[idx] if idx < len(params) else f"p{idx + 1}"
-                    ptype = ptypes[idx] if idx < len(ptypes) else ""
                     cm = cmeta_map.setdefault(ch_name, {})
                     if sunit and "unit" not in cm:
                         cm["unit"] = sunit
-                    if ptype:
-                        cm["ptype"] = ptype
+                    if idx < len(ptypes) and ptypes[idx]:
+                        cm["ptype"] = ptypes[idx]
                     channels[ch_name] = val
 
             _format_actuator_state(dev)
@@ -371,6 +329,7 @@ def _update_device_after_call(thing_id, entity_id, service_name, svc_meta, input
 
 
 def get_telemetry_snapshot():
+    """Restituisce una copia thread-safe ordinata dello stato di tutti i device fisici."""
     with STATE_LOCK:
         devices = sorted(DEVICE_STATUS.values(), key=lambda d: (d.get("thing", ""), d.get("name", "").lower()))
         return {
@@ -387,23 +346,20 @@ def get_telemetry_snapshot():
 
 
 # -------------------------------------------------------------
-# CHIAMATA AD ATLAS CON VALIDAZIONE E GESTIONE ERRORI
+# 5. CHIAMATA TCP AD ATLAS MIDDLEWARE
 # -------------------------------------------------------------
 def call_atlas(service_name, inputs=None, thing_id=None):
-    """Invia un tweet di Service Call via socket TCP ad Atlas Middleware."""
+    """Invia un tweet 'Service call' via TCP unicast ad Atlas e aggiorna lo stato device."""
     if not thing_id:
         return {"error": "Thing ID mancante", "status": "unavailable"}
 
-    if inputs is None:
-        inputs = []
-    elif not isinstance(inputs, list):
-        inputs = [inputs]
+    inputs = [] if inputs is None else (inputs if isinstance(inputs, list) else [inputs])
 
     with STATE_LOCK:
         thing_info = dict(DISCOVERED_THINGS.get(thing_id, {}))
         found_service = next(
             (dict(s) for s in REGISTERED_SERVICES if s.get("name") == service_name and s.get("thing") == thing_id),
-            None
+            None,
         )
 
     if not thing_info or thing_info.get("status") == "offline":
@@ -421,30 +377,26 @@ def call_atlas(service_name, inputs=None, thing_id=None):
         return {"error": f"Indirizzo IP non valido per '{thing_id}'", "status": "unavailable"}
 
     entity_id = found_service.get("entity", "DefaultEntity")
-    space_id = thing_info.get("space", "")
     target_port = int(thing_info.get("port") or ATLAS_PORT)
-
     args_repr = ",".join(str(x) for x in inputs)
     service_inputs_str = f"({args_repr})"
-    api_str = f"{service_name}({args_repr})" if inputs else f"{service_name}()"
 
     tweet = {
         "Tweet Type": "Service call",
         "Thing ID": thing_id,
-        "Space ID": space_id,
+        "Space ID": thing_info.get("space", ""),
         "Entity ID": entity_id,
         "Service Name": service_name,
         "Service Inputs": service_inputs_str,
-        "API": api_str
+        "API": f"{service_name}({args_repr})" if inputs else f"{service_name}()",
     }
 
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.settimeout(3.0)
             s.connect((target_ip, target_port))
-            payload = json.dumps(tweet) + "\n"
-            s.sendall(payload.encode('utf-8'))
-            raw_data = s.recv(4096).decode('utf-8', errors='ignore').strip('\x00 \r\n\t')
+            s.sendall((json.dumps(tweet) + "\n").encode("utf-8"))
+            raw_data = s.recv(4096).decode("utf-8", errors="ignore").strip("\x00 \r\n\t")
             print(f"[Atlas Call] {thing_id}.{service_name}{service_inputs_str} -> {raw_data}")
 
             with STATE_LOCK:
@@ -455,8 +407,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
             parsed_val = None
             if raw_data:
                 try:
-                    s_idx = raw_data.find('{')
-                    e_idx = raw_data.rfind('}')
+                    s_idx, e_idx = raw_data.find("{"), raw_data.rfind("}")
                     json_part = raw_data[s_idx:e_idx + 1] if (s_idx != -1 and e_idx >= s_idx) else raw_data
                     data = json.loads(json_part)
                     if isinstance(data, dict):
@@ -464,13 +415,13 @@ def call_atlas(service_name, inputs=None, thing_id=None):
                             err_desc = data.get("Status Description", "Unsuccessful Service Call")
                             return {"error": f"{thing_id}.{service_name}: {err_desc}"}
 
-                        for k in ["Service Result", "value", "Value", "Result", "result", "Response", "response"]:
+                        for k in ("Service Result", "value", "Value", "Result", "result", "Response", "response"):
                             if k in data:
                                 parsed_val = data[k]
                                 break
                         if isinstance(parsed_val, str):
                             val_clean = parsed_val.strip()
-                            if val_clean in ["", "NULL", "null", "No Result", "No Output", "None", "void"]:
+                            if val_clean in ("", "NULL", "null", "No Result", "No Output", "None", "void"):
                                 parsed_val = None
                             else:
                                 try:
@@ -487,10 +438,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
                         parsed_val = raw_data
 
             _update_device_after_call(thing_id, entity_id, service_name, found_service, inputs, parsed_val)
-
-            if parsed_val is not None:
-                return {"status": "ok", "value": parsed_val}
-            return {"status": "ok"}
+            return {"status": "ok", "value": parsed_val} if parsed_val is not None else {"status": "ok"}
 
     except Exception as e:
         with STATE_LOCK:
@@ -505,8 +453,54 @@ def call_atlas(service_name, inputs=None, thing_id=None):
 
 
 # -------------------------------------------------------------
-# PROXY DINAMICO & SANDBOX CONDIVISA
+# 6. SANDBOX INTERROMPIBILE & ESECUZIONE LIVE DALL'EDITOR
 # -------------------------------------------------------------
+class _AppStopped(Exception):
+    """Segnale interno per interrompere istantaneamente l'esecuzione allo STOP."""
+
+
+class _SafeTime:
+    """Wrapper per time con sleep interrompibile tramite threading.Event."""
+
+    def __init__(self, stop_event):
+        self._stop_event = stop_event
+
+    def sleep(self, seconds):
+        if self._stop_event and self._stop_event.wait(max(0.0, float(seconds))):
+            raise _AppStopped()
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+class _LoopStopTransformer(ast.NodeTransformer):
+    """Inietta il controllo is_stopped() in tutti i cicli While/For generati da Blockly."""
+
+    def _stop_check(self):
+        return ast.Call(func=ast.Name(id="is_stopped", ctx=ast.Load()), args=[], keywords=[])
+
+    def visit_While(self, node):
+        self.generic_visit(node)
+        node.test = ast.BoolOp(
+            op=ast.And(),
+            values=[ast.UnaryOp(op=ast.Not(), operand=self._stop_check()), node.test],
+        )
+        node.body.insert(0, ast.If(test=self._stop_check(), body=[ast.Break()], orelse=[]))
+        return node
+
+    def visit_For(self, node):
+        self.generic_visit(node)
+        node.body.insert(0, ast.If(test=self._stop_check(), body=[ast.Break()], orelse=[]))
+        return node
+
+
+def compile_interruptible(code):
+    """Compila il codice Python strumentando i cicli per l'arresto deterministico."""
+    tree = _LoopStopTransformer().visit(ast.parse(code, filename="<iot_app>", mode="exec"))
+    ast.fix_missing_locations(tree)
+    return compile(tree, "<iot_app>", "exec")
+
+
 def _append_log(logs, msg):
     logs.append(msg)
     if len(logs) > 200:
@@ -514,7 +508,8 @@ def _append_log(logs, msg):
 
 
 class ThingProxy:
-    """Intercetta a runtime qualsiasi metodo chiamato dal codice generato da Blockly."""
+    """Intercetta a runtime le chiamate Thing.Service(...) generate da Blockly."""
+
     def __init__(self, thing_id, logs, stop_event=None):
         self._thing_id = thing_id
         self._logs = logs
@@ -527,7 +522,6 @@ class ThingProxy:
 
             args_str = ", ".join(str(a) for a in args)
             _append_log(self._logs, f"Atlas Call: {self._thing_id}.{service_name}({args_str})")
-
             res = call_atlas(service_name, list(args), thing_id=self._thing_id)
 
             if self._stop_event and self._stop_event.is_set():
@@ -544,33 +538,33 @@ class ThingProxy:
                 _append_log(self._logs, f"  -> Result: {val}")
                 return val
             return res
+
         return dynamic_service_caller
 
 
 def _run_sandboxed_code(code, stop_event, logs):
-    """Compila ed esegue in sandbox interrompibile il codice Python generato da Blockly."""
+    """Esegue in sandbox sicura e interrompibile il codice Python generato da Blockly."""
     safe_time = _SafeTime(stop_event)
 
-    def _get_things():
-        with STATE_LOCK:
-            tids = [tid for tid, info in DISCOVERED_THINGS.items() if info.get("status") != "offline"]
-        proxies = {}
-        for tid in tids:
-            proxy = ThingProxy(tid, logs, stop_event)
-            proxies[tid] = proxy
-            proxies[sanitize_py_ident(tid)] = proxy
-        return proxies
+    with STATE_LOCK:
+        online_tids = [tid for tid, info in DISCOVERED_THINGS.items() if info.get("status") != "offline"]
+
+    proxies = {}
+    for tid in online_tids:
+        proxy = ThingProxy(tid, logs, stop_event)
+        proxies[tid] = proxy
+        proxies[sanitize_py_ident(tid)] = proxy
 
     env = {
-        **_get_things(),
+        **proxies,
         "time": safe_time,
         "sleep": safe_time.sleep,
         "is_stopped": stop_event.is_set,
         "__builtins__": {
             "range": range, "len": len, "float": float, "int": int, "str": str,
             "bool": bool, "min": min, "max": max, "abs": abs, "round": round,
-            "print": lambda *a: _append_log(logs, " ".join(str(x) for x in a))
-        }
+            "print": lambda *a: _append_log(logs, " ".join(str(x) for x in a)),
+        },
     }
 
     compiled = compile_interruptible(code)
@@ -582,7 +576,7 @@ def _run_sandboxed_code(code, stop_event, logs):
 
 
 def cleanup_discovered_actuators():
-    """Esegue solo i servizi marcati role=reset in DDL su Entity attive; poi pulisce lo stato logico UI."""
+    """Esegue i servizi marcati role=reset nel DDL sulle Entity attive e azzera la UI."""
     with EXEC_LOCK:
         with STATE_LOCK:
             services_snap = [dict(s) for s in REGISTERED_SERVICES]
@@ -593,37 +587,21 @@ def cleanup_discovered_actuators():
             ]
 
         for dev in active_devs:
-            tid = dev["thing"]
-            eid = dev["entity"]
-            reset_svcs = [
-                s for s in services_snap
-                if s.get("thing") == tid and s.get("entity") == eid and s.get("role") == "reset"
-            ]
-            for svc in reset_svcs:
-                args = [0] * svc.get("inputs", 0) if svc.get("inputs", 0) > 0 else []
-                call_atlas(svc["name"], args, thing_id=tid)
+            tid, eid = dev["thing"], dev["entity"]
+            for svc in services_snap:
+                if svc.get("thing") == tid and svc.get("entity") == eid and svc.get("role") == "reset":
+                    args = [0] * svc.get("inputs", 0) if svc.get("inputs", 0) > 0 else []
+                    call_atlas(svc["name"], args, thing_id=tid)
 
             with STATE_LOCK:
                 stored = DEVICE_STATUS.get(dev["key"])
                 if stored:
-                    cmeta = stored.get("channel_meta", {})
-                    for ch in list(stored.get("channels", {}).keys()):
-                        if _is_binary_channel(stored["channels"][ch], cmeta.get(ch, {})):
-                            stored["channels"][ch] = 0
-                        else:
-                            stored["channels"].pop(ch, None)
-                    if stored.get("channels"):
-                        _format_actuator_state(stored)
-                    else:
-                        stored["label"] = "State"
-                        stored["value"] = "Ready"
+                    _reset_device_channels_locked(stored, fallback_value="Ready")
                     stored["updated_at"] = time.strftime("%H:%M:%S")
 
 
-# -------------------------------------------------------------
-# ESECUZIONE LIVE DALL'EDITOR (Run / Stop)
-# -------------------------------------------------------------
-def stop_editor_execution(cleanup=True):
+def stop_editor_execution():
+    """Arresta l'esecuzione live avviata dal bottone Run dell'Editor e resetta gli attuatori."""
     th = EDITOR_RUN.get("thread")
     ev = EDITOR_RUN.get("stop_event")
     was_active = EDITOR_RUN["status"] == "running"
@@ -632,26 +610,23 @@ def stop_editor_execution(cleanup=True):
     if th and th.is_alive():
         th.join(timeout=3.5)
     if was_active:
-        if cleanup:
-            cleanup_discovered_actuators()
+        cleanup_discovered_actuators()
         EDITOR_RUN["status"] = "stopped"
         _append_log(EDITOR_RUN["logs"], "[Stopped] Execution stopped and actuators reset.")
     return {
         "status": EDITOR_RUN["status"],
         "telemetry": get_telemetry_snapshot(),
-        "logs": list(EDITOR_RUN["logs"])
+        "logs": list(EDITOR_RUN["logs"]),
     }
 
 
 def execute_app_code(code):
-    """Esegue il codice Python generato da Blockly in background interrompibile."""
+    """Avvia in background interrompibile il codice Python dell'Editor."""
     stop_editor_execution()
 
     stop_event = threading.Event()
     logs = []
-    EDITOR_RUN["stop_event"] = stop_event
-    EDITOR_RUN["logs"] = logs
-    EDITOR_RUN["status"] = "running"
+    EDITOR_RUN.update({"stop_event": stop_event, "logs": logs, "status": "running"})
 
     def _worker():
         try:
@@ -672,62 +647,57 @@ def execute_app_code(code):
     return {
         "status": EDITOR_RUN["status"],
         "telemetry": get_telemetry_snapshot(),
-        "logs": list(logs)
+        "logs": list(logs),
     }
 
 
 # -------------------------------------------------------------
-# APP MANAGER (Requirement 4: SAVE, UPLOAD, ACTIVATE, STOP, DELETE)
+# 7. APP MANAGER (Requirement 4: SAVE, UPLOAD, ACTIVATE, STOP, DELETE)
 # -------------------------------------------------------------
 def sanitize_iot_filename(filename):
-    """Garantisce l'estensione .iot come specificato nei Requisiti 2 e 4 del PDF."""
-    filename = filename.strip()
-    if not filename.endswith('.iot'):
-        filename = filename + '.iot'
-    safe_chars = "".join(c for c in filename if c.isalnum() or c in "._-")
-    return safe_chars or "app.iot"
+    """Garantisce un nome file sicuro con estensione obbligatoria .iot."""
+    filename = (filename or "").strip()
+    if not filename.endswith(".iot"):
+        filename += ".iot"
+    return "".join(c for c in filename if c.isalnum() or c in "._-") or "app.iot"
 
 
 def get_saved_apps():
-    """Scansiona l'Atlas working directory all'avvio e ad ogni richiesta."""
+    """Scansiona la cartella APPS_DIR e restituisce le app .iot salvate."""
     apps = []
-    if os.path.exists(APPS_DIR):
-        for fname in os.listdir(APPS_DIR):
-            if fname.endswith('.iot'):
-                fpath = os.path.join(APPS_DIR, fname)
-                try:
-                    with open(fpath, 'r', encoding='utf-8') as f:
-                        data = json.load(f)
-                        apps.append({
-                            "filename": fname,
-                            "name": data.get("name", fname[:-4]),
-                            "updated_at": data.get("updated_at", time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath))))
-                        })
-                except Exception:
-                    apps.append({
-                        "filename": fname,
-                        "name": fname[:-4],
-                        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath)))
-                    })
+    if not os.path.exists(APPS_DIR):
+        return apps
+    for fname in os.listdir(APPS_DIR):
+        if not fname.endswith(".iot"):
+            continue
+        fpath = os.path.join(APPS_DIR, fname)
+        fallback_ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath)))
+        try:
+            with open(fpath, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            apps.append({
+                "filename": fname,
+                "name": data.get("name", fname[:-4]),
+                "updated_at": data.get("updated_at", fallback_ts),
+            })
+        except Exception:
+            apps.append({"filename": fname, "name": fname[:-4], "updated_at": fallback_ts})
     return sorted(apps, key=lambda x: x["name"].lower())
 
 
 def save_app_file(data):
-    """SAVE APP: salva un'app .iot nella cartella di lavoro Atlas."""
-    raw_name = data.get("filename") or data.get("name") or "new_app"
-    filename = sanitize_iot_filename(raw_name)
+    """Salva (o aggiorna) un'applicazione .iot nella working directory Atlas."""
+    filename = sanitize_iot_filename(data.get("filename") or data.get("name") or "new_app")
     app_name = data.get("name") or filename[:-4]
-
     payload = {
         "name": app_name,
         "filename": filename,
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "blockly_state": data.get("blockly_state", {}),
-        "code": data.get("code", "")
+        "code": data.get("code", ""),
     }
-
     fpath = os.path.join(APPS_DIR, filename)
-    with open(fpath, 'w', encoding='utf-8') as f:
+    with open(fpath, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
 
     print(f"[App Manager] App salvata in: {fpath}")
@@ -735,13 +705,13 @@ def save_app_file(data):
 
 
 def activate_app(filename):
-    """ACTIVATE: avvia l'app in background e aggiorna lo Status Panel."""
+    """Avvia un'app salvata in background e ne registra il ciclo di vita nello Status Panel."""
     filename = sanitize_iot_filename(filename)
     fpath = os.path.join(APPS_DIR, filename)
     if not os.path.exists(fpath):
         return {"error": f"File {filename} non trovato"}
 
-    with open(fpath, 'r', encoding='utf-8') as f:
+    with open(fpath, "r", encoding="utf-8") as f:
         app_data = json.load(f)
 
     code = app_data.get("code", "")
@@ -753,15 +723,12 @@ def activate_app(filename):
     stop_event = threading.Event()
     start_time_str = time.strftime("%H:%M:%S")
     logs = []
-
     entry = {
-        "id": filename,
         "filename": filename,
         "name": app_name,
         "start_time": start_time_str,
         "status": "active",
         "stop_event": stop_event,
-        "logs": logs
     }
     ACTIVE_APPS[filename] = entry
 
@@ -775,7 +742,6 @@ def activate_app(filename):
             entry["status"] = "stopped"
         except Exception as e:
             print(f"[App Execution Error] {app_name}: {e}")
-            _append_log(logs, f"[App Execution Error]: {e}")
             if not stop_event.is_set():
                 entry["status"] = "stopped"
 
@@ -783,11 +749,14 @@ def activate_app(filename):
     entry["thread"] = th
     th.start()
     print(f"[App Lifecycle] {app_name} attivata alle {start_time_str} -> active")
-    return {"status": "activated", "app": {"id": filename, "name": app_name, "start_time": start_time_str, "status": "active"}}
+    return {
+        "status": "activated",
+        "app": {"filename": filename, "name": app_name, "start_time": start_time_str, "status": "active"},
+    }
 
 
 def stop_app(filename):
-    """STOP: arresta l'app in modo deterministico e pulisce i servizi attivi."""
+    """Arresta un'app attiva nello Status Panel ed esegue il cleanup degli attuatori."""
     filename = sanitize_iot_filename(filename) if filename else ""
     entry = ACTIVE_APPS.get(filename)
     if not entry:
@@ -799,17 +768,16 @@ def stop_app(filename):
         th = entry.get("thread")
         if th and th.is_alive():
             th.join(timeout=3.5)
-
         cleanup_discovered_actuators()
         print(f"[App Lifecycle] {entry['name']} arrestata -> stopped")
         return {"status": "stopped", "telemetry": get_telemetry_snapshot()}
-    elif entry["status"] == "completed":
+    if entry["status"] == "completed":
         return {"error": "L'app è già terminata spontaneamente (Completed)"}
     return {"status": entry["status"], "telemetry": get_telemetry_snapshot()}
 
 
 def delete_app(filename):
-    """DELETE: rimuove l'app dall'IDE e dallo storage locale."""
+    """Arresta e rimuove un'app sia dallo Status Panel che dal disco."""
     filename = sanitize_iot_filename(filename) if filename else ""
     stop_app(filename)
     ACTIVE_APPS.pop(filename, None)
@@ -822,24 +790,24 @@ def delete_app(filename):
 
 
 def get_app_statuses():
-    """Restituisce lo stato delle app per lo Status Panel."""
+    """Restituisce l'elenco delle app per lo Status Panel."""
     return [
         {
-            "id": v["id"],
             "filename": v["filename"],
             "name": v["name"],
             "start_time": v["start_time"],
-            "status": v["status"]
+            "status": v["status"],
         }
         for v in ACTIVE_APPS.values()
     ]
 
 
 # -------------------------------------------------------------
-# DISCOVERY & HEARTBEAT MONITORING (UDP Multicast + Sync Live)
+# 8. DISCOVERY, MULTICAST LISTENER & HEARTBEAT ADATTIVO
 # -------------------------------------------------------------
 def _parse_typed_pairs(segment):
-    cleaned = [p.strip().strip('*').strip('"').strip("'") for p in re.split(r'[|,]', segment)]
+    """Parsa segmenti API Atlas del tipo '\"red\",int,NULL|\"green\",int,NULL' in coppie (nome, tipo)."""
+    cleaned = [p.strip().strip("*").strip('"').strip("'") for p in re.split(r"[|,]", segment)]
     tokens = [p for p in cleaned if p and p.upper() != "NULL"]
     pairs = []
     i = 0
@@ -859,7 +827,7 @@ def _parse_typed_pairs(segment):
 
 
 def _parse_service_signature(tweet, kw_meta):
-    """Estrae firma e classificazione strettamente dal tweet Service Atlas (zero euristiche sui nomi)."""
+    """Estrae firma e classificazione (Sensor vs Actuator) strettamente dal tweet Atlas."""
     api_str = str(tweet.get("API") or "")
     in_pairs, out_pairs = [], []
 
@@ -911,6 +879,7 @@ def _parse_service_signature(tweet, kw_meta):
 
 
 def _prune_orphan_devices(thing_id=None):
+    """Elimina da DEVICE_STATUS i device senza più servizi registrati."""
     active_keys = {f"{s['thing']}.{s['entity']}" for s in REGISTERED_SERVICES}
     for key in list(DEVICE_STATUS.keys()):
         if thing_id and DEVICE_STATUS[key].get("thing") != thing_id:
@@ -920,6 +889,7 @@ def _prune_orphan_devices(thing_id=None):
 
 
 def _remove_thing_locked(thing_id):
+    """Rimuove un Thing e tutti i suoi servizi, relazioni e device associati."""
     DISCOVERED_THINGS.pop(thing_id, None)
     REGISTERED_SERVICES[:] = [s for s in REGISTERED_SERVICES if s.get("thing") != thing_id]
     DISCOVERED_RELATIONSHIPS[:] = [
@@ -930,7 +900,11 @@ def _remove_thing_locked(thing_id):
         del DEVICE_STATUS[key]
 
 
-def _upsert_service_locked(thing_id, svc_name, svc_entity, svc_type, num_inputs, params, param_types, out_type, output_label, kw_meta, app_cat, desc, atlas_type, now):
+def _upsert_service_locked(
+    thing_id, svc_name, svc_entity, svc_type, num_inputs, params, param_types,
+    out_type, output_label, kw_meta, app_cat, desc, atlas_type, now
+):
+    """Inserisce o aggiorna un servizio in REGISTERED_SERVICES e sincronizza DEVICE_STATUS."""
     existing = next((s for s in REGISTERED_SERVICES if s["name"] == svc_name and s["thing"] == thing_id), None)
     fields = {
         "name": svc_name,
@@ -950,7 +924,7 @@ def _upsert_service_locked(thing_id, svc_name, svc_entity, svc_type, num_inputs,
         "app_category": app_cat,
         "description": desc,
         "last_seen": now,
-        "missed_cycles": 0
+        "missed_cycles": 0,
     }
     if existing:
         existing.update(fields)
@@ -959,12 +933,50 @@ def _upsert_service_locked(thing_id, svc_name, svc_entity, svc_type, num_inputs,
         REGISTERED_SERVICES.append(fields)
         target = fields
         print(f"[Discovery] Servizio registrato: {thing_id}.{svc_name} [{svc_type}] (Inputs: {num_inputs})")
-
     _ensure_device_entry(thing_id, svc_entity, svc_meta=target)
 
 
+def _register_service_dict_locked(thing_id, s, now):
+    """Registra un servizio fornito in formato dizionario (usato da Heartbeat e /api/register)."""
+    sname = s.get("name") or s.get("Service Name")
+    if not thing_id or not sname:
+        return None
+    kw_meta = _parse_keywords(s.get("keywords", ""))
+    sret = s.get("return", "void")
+    raw_t = str(s.get("atlas_type") or s.get("type") or "").strip().lower()
+    is_sensor = (raw_t in ("report", "sensor")) or (str(sret).lower() not in ("", "void", "null"))
+    sparams = s.get("params", [])
+    sptypes = s.get("param_types", ["int"] * len(sparams))
+    slabel = kw_meta.get("label") or s.get("output_label") or ("Value" if is_sensor else "")
+    _upsert_service_locked(
+        thing_id, sname, s.get("entity", "DefaultEntity"),
+        "Sensor" if is_sensor else "Actuator",
+        int(s.get("inputs", s.get("num_inputs", len(sparams)))),
+        sparams, sptypes, sret, slabel, kw_meta,
+        s.get("app_category", ""), s.get("description", ""), s.get("atlas_type", ""), now,
+    )
+    return sname
+
+
+def _prune_missed_in_cycle_locked(items, thing_id, seen_names, label):
+    """Rimuove elementi (servizi o relazioni) di un Thing assenti per 2 cicli consecutivi."""
+    removed = []
+    for item in items:
+        if item.get("thing") == thing_id:
+            if item.get("name") in seen_names:
+                item["missed_cycles"] = 0
+            else:
+                item["missed_cycles"] = item.get("missed_cycles", 0) + 1
+                if item["missed_cycles"] >= 2:
+                    removed.append(item)
+    for item in removed:
+        items.remove(item)
+        print(f"[Heartbeat] {label} {thing_id}.{item['name']} assente per 2 cicli -> rimosso")
+    return bool(removed)
+
+
 def process_tweet(tweet, source_ip=None):
-    """Elabora un tweet JSON ricevuto nello smart space e gestisce aggiunte/modifiche/heartbeat."""
+    """Elabora un tweet JSON Atlas gestendo discovery, modifiche, relazioni e cicli heartbeat."""
     tweet_type = tweet.get("Tweet Type") or tweet.get("tweet_type") or tweet.get("Type") or ""
     thing_id = tweet.get("Thing ID") or tweet.get("Thing_ATID") or tweet.get("thing_id")
     if not thing_id:
@@ -972,7 +984,7 @@ def process_tweet(tweet, source_ip=None):
     now = time.time()
 
     with STATE_LOCK:
-        if any(k in tweet_type for k in ["Bye", "Unregister", "Offline"]):
+        if any(k in tweet_type for k in ("Bye", "Unregister", "Offline")):
             _remove_thing_locked(thing_id)
             print(f"[Heartbeat] Thing {thing_id} disconnesso -> rimosso")
             return
@@ -981,7 +993,7 @@ def process_tweet(tweet, source_ip=None):
         tweet_ip = raw_ip if (raw_ip and raw_ip not in ("0.0.0.0", "null", "NULL")) else source_ip
         space_id = tweet.get("Space ID") or tweet.get("space_id") or ""
 
-        if thing_id not in DISCOVERED_THINGS:
+        if thing_id not in DISCOVERED_THINGS: # adds the thing if not present yet
             DISCOVERED_THINGS[thing_id] = {
                 "thing_id": thing_id,
                 "name": thing_id,
@@ -995,7 +1007,7 @@ def process_tweet(tweet, source_ip=None):
                 "cycle_services": set(),
                 "cycle_relationships": set(),
                 "observed_cycle_sec": None,
-                "cycles_seen": 0
+                "cycles_seen": 0,
             }
         else:
             tentry = DISCOVERED_THINGS[thing_id]
@@ -1010,34 +1022,17 @@ def process_tweet(tweet, source_ip=None):
 
         if "Heartbeat" in tweet_type:
             if isinstance(tweet.get("services"), list):
-                declared_names = set()
-                for s in tweet["services"]:
-                    sname = s.get("name") or s.get("Service Name")
-                    if not sname:
-                        continue
-                    declared_names.add(sname)
-                    kw_meta = _parse_keywords(s.get("keywords", ""))
-                    sret = s.get("return", "void")
-                    raw_t = str(s.get("atlas_type") or s.get("type") or "").strip().lower()
-                    is_sensor = (raw_t in ("report", "sensor")) or (str(sret).lower() not in ("", "void", "null"))
-                    stype = "Sensor" if is_sensor else "Actuator"
-                    sentity = s.get("entity", "DefaultEntity")
-                    sinputs = int(s.get("inputs", s.get("num_inputs", 0)))
-                    sparams = s.get("params", [])
-                    sptypes = s.get("param_types", ["int"] * len(sparams))
-                    slabel = kw_meta.get("label") or s.get("output_label") or ("Value" if is_sensor else "")
-                    _upsert_service_locked(
-                        thing_id, sname, sentity, stype, sinputs, sparams, sptypes, sret, slabel,
-                        kw_meta, s.get("app_category", ""), s.get("description", ""), s.get("atlas_type", ""), now
-                    )
+                declared = {
+                    name for s in tweet["services"]
+                    if (name := _register_service_dict_locked(thing_id, s, now))
+                }
                 REGISTERED_SERVICES[:] = [
-                    s for s in REGISTERED_SERVICES
-                    if s["thing"] != thing_id or s["name"] in declared_names
+                    s for s in REGISTERED_SERVICES if s["thing"] != thing_id or s["name"] in declared
                 ]
                 _prune_orphan_devices(thing_id)
             return
 
-        if any(k in tweet_type for k in ["Identity", "Thing"]):
+        if any(k in tweet_type for k in ("Identity", "Thing")):
             if "Entity" in tweet_type:
                 entity_id = tweet.get("ID") or tweet.get("Entity ID") or ""
                 entity_name = tweet.get("Name") or entity_id
@@ -1049,7 +1044,7 @@ def process_tweet(tweet, source_ip=None):
                         tentry["entities"].append({
                             "id": entity_id,
                             "name": entity_name,
-                            "type": tweet.get("Type", "Built-In")
+                            "type": tweet.get("Type", "Built-In"),
                         })
                     dev_key = f"{thing_id}.{entity_id}"
                     if dev_key in DEVICE_STATUS:
@@ -1070,35 +1065,10 @@ def process_tweet(tweet, source_ip=None):
                     prev_cycle = tentry.get("observed_cycle_sec")
                     tentry["observed_cycle_sec"] = gap if prev_cycle is None else (0.7 * prev_cycle + 0.3 * gap)
                     tentry["cycles_seen"] = tentry.get("cycles_seen", 0) + 1
-                    seen_in_cycle = tentry.get("cycle_services", set())
                     if tentry["cycles_seen"] >= 1:
-                        to_remove = []
-                        for s in REGISTERED_SERVICES:
-                            if s["thing"] == thing_id:
-                                if s["name"] in seen_in_cycle:
-                                    s["missed_cycles"] = 0
-                                else:
-                                    s["missed_cycles"] = s.get("missed_cycles", 0) + 1
-                                    if s["missed_cycles"] >= 2:
-                                        to_remove.append(s)
-                        for s in to_remove:
-                            REGISTERED_SERVICES.remove(s)
-                            print(f"[Heartbeat] Servizio {thing_id}.{s['name']} assente per 2 cicli -> rimosso")
-                        if to_remove:
+                        if _prune_missed_in_cycle_locked(REGISTERED_SERVICES, thing_id, tentry.get("cycle_services", set()), "Servizio"):
                             _prune_orphan_devices(thing_id)
-                        seen_rels = tentry.get("cycle_relationships", set())
-                        rels_to_remove = []
-                        for r in DISCOVERED_RELATIONSHIPS:
-                            if r.get("thing") == thing_id:
-                                if r.get("name") in seen_rels:
-                                    r["missed_cycles"] = 0
-                                else:
-                                    r["missed_cycles"] = r.get("missed_cycles", 0) + 1
-                                    if r["missed_cycles"] >= 2:
-                                        rels_to_remove.append(r)
-                        for r in rels_to_remove:
-                            DISCOVERED_RELATIONSHIPS.remove(r)
-                            print(f"[Heartbeat] Relazione {thing_id}.{r['name']} assente per 2 cicli -> rimossa")
+                        _prune_missed_in_cycle_locked(DISCOVERED_RELATIONSHIPS, thing_id, tentry.get("cycle_relationships", set()), "Relazione")
                     tentry["cycle_start"] = now
                     tentry["cycle_services"] = set()
                     tentry["cycle_relationships"] = set()
@@ -1106,16 +1076,14 @@ def process_tweet(tweet, source_ip=None):
         elif "Service" in tweet_type:
             svc_name = tweet.get("Name") or tweet.get("Service Name")
             if svc_name:
-                svc_entity = tweet.get("Entity ID", "DefaultEntity")
                 kw_meta = _parse_keywords(tweet.get("Keywords", ""))
                 is_sensor, num_inputs, params, param_types, out_type, output_label = _parse_service_signature(tweet, kw_meta)
-                svc_type = "Sensor" if is_sensor else "Actuator"
-
                 tentry.setdefault("cycle_services", set()).add(svc_name)
                 _upsert_service_locked(
-                    thing_id, svc_name, svc_entity, svc_type, num_inputs, params, param_types,
-                    out_type, output_label, kw_meta,
-                    tweet.get("AppCategory", ""), tweet.get("Description", ""), tweet.get("Type", ""), now
+                    thing_id, svc_name, tweet.get("Entity ID", "DefaultEntity"),
+                    "Sensor" if is_sensor else "Actuator",
+                    num_inputs, params, param_types, out_type, output_label, kw_meta,
+                    tweet.get("AppCategory", ""), tweet.get("Description", ""), tweet.get("Type", ""), now,
                 )
 
         elif "Relationship" in tweet_type:
@@ -1127,7 +1095,7 @@ def process_tweet(tweet, source_ip=None):
                 ss_thing = str(tweet.get("SS tID") or thing_id).strip()
                 raw_type = str(tweet.get("Type") or tweet.get("type") or "").strip()
                 tl = raw_type.lower()
-                kind = "condition" if ("cond" in tl or tl == "if") else "order"
+                kind = "condition" if ("condition" in tl or tl == "if") else "order"
                 tentry.setdefault("cycle_relationships", set()).add(rel_name)
                 rel_fields = {
                     "name": rel_name,
@@ -1143,7 +1111,7 @@ def process_tweet(tweet, source_ip=None):
                     "fs_thing": fs_thing,
                     "ss_thing": ss_thing,
                     "last_seen": now,
-                    "missed_cycles": 0
+                    "missed_cycles": 0,
                 }
                 existing_rel = next((r for r in DISCOVERED_RELATIONSHIPS if r.get("thing") == thing_id and r.get("name") == rel_name), None)
                 if existing_rel:
@@ -1154,6 +1122,7 @@ def process_tweet(tweet, source_ip=None):
 
 
 def _get_thing_ttls(info):
+    """Calcola le soglie adattive (offline, rimozione Thing, scadenza servizi/relazioni)."""
     cycle = info.get("observed_cycle_sec")
     offline_sec = ENV_THING_OFFLINE_SEC if ENV_THING_OFFLINE_SEC is not None else (
         max(4.0, min(180.0, cycle * 1.6)) if cycle else DEFAULT_THING_OFFLINE_SEC
@@ -1168,7 +1137,7 @@ def _get_thing_ttls(info):
 
 
 def start_heartbeat_monitor():
-    """Controlla periodicamente la vitalità adattiva di Thing e Servizi rimuovendo quelli scaduti."""
+    """Thread periodico che controlla la vitalità adattiva di Thing, servizi e relazioni."""
     def monitor():
         while True:
             time.sleep(HEARTBEAT_INTERVAL)
@@ -1186,17 +1155,15 @@ def start_heartbeat_monitor():
                             if dev.get("thing") == tid:
                                 dev["online"] = False
 
-                before = len(REGISTERED_SERVICES)
-                expired = [
+                expired_svcs = [
                     s for s in REGISTERED_SERVICES
                     if (now - s.get("last_seen", now)) > _get_thing_ttls(DISCOVERED_THINGS.get(s.get("thing", ""), {}))[2]
                 ]
-                if expired:
-                    REGISTERED_SERVICES[:] = [s for s in REGISTERED_SERVICES if s not in expired]
-                    for s in expired:
+                if expired_svcs:
+                    REGISTERED_SERVICES[:] = [s for s in REGISTERED_SERVICES if s not in expired_svcs]
+                    for s in expired_svcs:
                         print(f"[Heartbeat] Servizio {s['thing']}.{s['name']} scaduto -> eliminato")
-                    if len(REGISTERED_SERVICES) != before:
-                        _prune_orphan_devices()
+                    _prune_orphan_devices()
 
                 expired_rels = [
                     r for r in DISCOVERED_RELATIONSHIPS
@@ -1207,25 +1174,22 @@ def start_heartbeat_monitor():
                     for r in expired_rels:
                         print(f"[Heartbeat] Relazione {r['thing']}.{r['name']} scaduta -> eliminata")
 
-    t = threading.Thread(target=monitor, daemon=True)
-    t.start()
+    threading.Thread(target=monitor, daemon=True).start()
 
 
 def parse_atlas_json(raw):
-    """Parsa il JSON di un tweet Atlas gestendo eventuali virgolette non escaped nei campi API."""
+    """Parsa un tweet JSON Atlas gestendo eventuali virgolette non escaped nel campo API."""
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
-        fixed = re.sub(r':\[([^\]]*)\]:', lambda m: ':[' + m.group(1).replace('"', '') + ']:', raw)
-        fixed = re.sub(r':\(([^)]*)\)', lambda m: ':(' + m.group(1).replace('"', '') + ')', fixed)
+        fixed = re.sub(r":\[([^\]]*)\]:", lambda m: ":[" + m.group(1).replace('"', "") + "]:", raw)
+        fixed = re.sub(r":\(([^)]*)\)", lambda m: ":(" + m.group(1).replace('"', "") + ")", fixed)
         return json.loads(fixed)
 
 
 def start_multicast_listener():
-    """Thread in background che ascolta i tweet multicast di Atlas (232.1.1.1:1235)."""
+    """Thread UDP che ascolta i tweet multicast Atlas su MULTICAST_GROUP:MULTICAST_PORT."""
     def listen():
-        MULTICAST_GROUP = '232.1.1.1'
-        MULTICAST_PORT = 1235
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1233,12 +1197,11 @@ def start_multicast_listener():
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
             except AttributeError:
                 pass
-            sock.bind(('', MULTICAST_PORT))
+            sock.bind(("", MULTICAST_PORT))
 
             joined_ifaces = []
-            candidate_ips = list(dict.fromkeys(get_all_local_ips() + [get_local_ip(), '0.0.0.0']))
-            for iface_ip in candidate_ips:
-                if not iface_ip or iface_ip.startswith('127.'):
+            for iface_ip in dict.fromkeys(get_all_local_ips() + [get_local_ip(), "0.0.0.0"]):
+                if not iface_ip or iface_ip.startswith("127."):
                     continue
                 try:
                     mreq = socket.inet_aton(MULTICAST_GROUP) + socket.inet_aton(iface_ip)
@@ -1251,31 +1214,25 @@ def start_multicast_listener():
 
             while True:
                 data, addr = sock.recvfrom(8192)
-                raw_str = data.decode('utf-8', errors='ignore').strip('\x00 \r\n\t')
+                raw_str = data.decode("utf-8", errors="ignore").strip("\x00 \r\n\t")
                 try:
-                    s_idx = raw_str.find('{')
-                    e_idx = raw_str.rfind('}')
-                    if s_idx != -1 and e_idx != -1 and e_idx >= s_idx:
-                        clean_json = raw_str[s_idx:e_idx + 1]
-                        tweet = parse_atlas_json(clean_json)
-                        process_tweet(tweet, addr[0])
+                    s_idx, e_idx = raw_str.find("{"), raw_str.rfind("}")
+                    if s_idx != -1 and e_idx >= s_idx:
+                        process_tweet(parse_atlas_json(raw_str[s_idx:e_idx + 1]), addr[0])
                 except Exception as e:
                     print(f"[Tweet Listener Warning] Errore parsing JSON da {addr[0]}: {e}")
         except Exception as e:
             print(f"[Tweet Listener Error] Multicast non attivo ({e}).")
 
-    t = threading.Thread(target=listen, daemon=True)
-    t.start()
+    threading.Thread(target=listen, daemon=True).start()
 
 
 def get_things_snapshot():
+    """Restituisce lo snapshot ordinato dei Thing scoperti nello Smart Space."""
     now = time.time()
     with STATE_LOCK:
-        things = []
-        for t in DISCOVERED_THINGS.values():
-            age = max(0, int(now - t.get("last_seen", now)))
-            cycle = t.get("observed_cycle_sec")
-            things.append({
+        return [
+            {
                 "thing_id": t["thing_id"],
                 "name": t["name"],
                 "ip": t["ip"],
@@ -1283,25 +1240,86 @@ def get_things_snapshot():
                 "space": t["space"],
                 "entities": list(t.get("entities", [])),
                 "status": t.get("status", "online"),
-                "last_seen_ago": f"{age}s ago",
-                "observed_cycle": round(cycle, 1) if cycle else None
+                "last_seen_ago": f"{max(0, int(now - t.get('last_seen', now)))}s ago",
+                "observed_cycle": round(t["observed_cycle_sec"], 1) if t.get("observed_cycle_sec") else None,
+            }
+            for t in DISCOVERED_THINGS.values()
+        ]
+
+
+def get_services_snapshot():
+    """Restituisce i servizi scoperti in ordine alfabetico per Thing e nome (Requirement 2)."""
+    with STATE_LOCK:
+        return sorted(
+            [
+                {
+                    "name": s["name"],
+                    "thing": s["thing"],
+                    "entity": s["entity"],
+                    "type": s["type"],
+                    "atlas_type": s.get("atlas_type", ""),
+                    "inputs": s["inputs"],
+                    "params": list(s.get("params", [])),
+                    "param_types": list(s.get("param_types", [])),
+                    "return": s["return"],
+                    "output_label": s.get("output_label", ""),
+                    "unit": s.get("unit", ""),
+                    "channel": s.get("channel", ""),
+                    "role": s.get("role", ""),
+                    "options": list(s.get("options", [])),
+                    "app_category": s.get("app_category", ""),
+                    "description": s.get("description", ""),
+                }
+                for s in REGISTERED_SERVICES
+            ],
+            key=lambda s: (s.get("thing", ""), s.get("name", "").lower()),
+        )
+
+
+def get_relationships_snapshot():
+    """Restituisce le relazioni scoperte arricchite con la disponibilità live di device e servizi."""
+    with STATE_LOCK:
+        svc_index = {(s["thing"], s["name"]) for s in REGISTERED_SERVICES}
+        rels = []
+        for r in sorted(DISCOVERED_RELATIONSHIPS, key=lambda x: (x.get("thing", ""), x.get("name", "").lower())):
+            fs_on = r["fs_thing"] in DISCOVERED_THINGS and DISCOVERED_THINGS[r["fs_thing"]].get("status") != "offline"
+            ss_on = r["ss_thing"] in DISCOVERED_THINGS and DISCOVERED_THINGS[r["ss_thing"]].get("status") != "offline"
+            fs_avail = fs_on and ((r["fs_thing"], r["fs_name"]) in svc_index)
+            ss_avail = ss_on and ((r["ss_thing"], r["ss_name"]) in svc_index)
+            rels.append({
+                "name": r["name"],
+                "thing": r["thing"],
+                "space": r.get("space", ""),
+                "type": r.get("type", ""),
+                "kind": r.get("kind", "order"),
+                "category": r.get("category", ""),
+                "owner": r.get("owner", ""),
+                "description": r.get("description", ""),
+                "fs_name": r["fs_name"],
+                "ss_name": r["ss_name"],
+                "fs_thing": r["fs_thing"],
+                "ss_thing": r["ss_thing"],
+                "fs_available": fs_avail,
+                "ss_available": ss_avail,
+                "ready": fs_avail and ss_avail,
             })
-        return things
+        return rels
 
 
 # -------------------------------------------------------------
-# HTTP SERVER & API ENDPOINTS
+# 9. HTTP SERVER & API REST
 # -------------------------------------------------------------
 class EdgeHandler(SimpleHTTPRequestHandler):
+    """Serve i file statici dell'IDE web e gli endpoint REST /api/*."""
+
     def __init__(self, *args, **kwargs):
-        static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
-        super().__init__(*args, directory=static_dir, **kwargs)
+        super().__init__(*args, directory=STATIC_DIR, **kwargs)
 
     def end_headers(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
-        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -1310,7 +1328,7 @@ class EdgeHandler(SimpleHTTPRequestHandler):
 
     def _send_json(self, data, status=200):
         self.send_response(status)
-        self.send_header('Content-Type', 'application/json')
+        self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(json.dumps(data).encode())
 
@@ -1319,195 +1337,100 @@ class EdgeHandler(SimpleHTTPRequestHandler):
         path = parsed_url.path
         query = parse_qs(parsed_url.query)
 
-        if path == '/api/services':
-            with STATE_LOCK:
-                sorted_svcs = sorted(
-                    [
-                        {
-                            "name": s["name"],
-                            "thing": s["thing"],
-                            "entity": s["entity"],
-                            "type": s["type"],
-                            "atlas_type": s.get("atlas_type", ""),
-                            "inputs": s["inputs"],
-                            "params": list(s.get("params", [])),
-                            "param_types": list(s.get("param_types", [])),
-                            "return": s["return"],
-                            "output_label": s.get("output_label", ""),
-                            "unit": s.get("unit", ""),
-                            "channel": s.get("channel", ""),
-                            "role": s.get("role", ""),
-                            "options": list(s.get("options", [])),
-                            "app_category": s.get("app_category", ""),
-                            "description": s.get("description", "")
-                        }
-                        for s in REGISTERED_SERVICES
-                    ],
-                    key=lambda s: (s.get('thing', ''), s.get('name', '').lower())
-                )
-            self._send_json({'services': sorted_svcs})
-
-        elif path == '/api/things':
-            self._send_json({'things': get_things_snapshot()})
-
-        elif path == '/api/relationships':
-            with STATE_LOCK:
-                svc_index = {(s["thing"], s["name"]) for s in REGISTERED_SERVICES}
-                rels = []
-                for r in sorted(DISCOVERED_RELATIONSHIPS, key=lambda x: (x.get("thing", ""), x.get("name", "").lower())):
-                    fs_on = r["fs_thing"] in DISCOVERED_THINGS and DISCOVERED_THINGS[r["fs_thing"]].get("status") != "offline"
-                    ss_on = r["ss_thing"] in DISCOVERED_THINGS and DISCOVERED_THINGS[r["ss_thing"]].get("status") != "offline"
-                    fs_avail = fs_on and ((r["fs_thing"], r["fs_name"]) in svc_index)
-                    ss_avail = ss_on and ((r["ss_thing"], r["ss_name"]) in svc_index)
-                    rels.append({
-                        "name": r["name"],
-                        "thing": r["thing"],
-                        "space": r.get("space", ""),
-                        "type": r.get("type", ""),
-                        "kind": r.get("kind", "order"),
-                        "category": r.get("category", ""),
-                        "owner": r.get("owner", ""),
-                        "description": r.get("description", ""),
-                        "fs_name": r["fs_name"],
-                        "ss_name": r["ss_name"],
-                        "fs_thing": r["fs_thing"],
-                        "ss_thing": r["ss_thing"],
-                        "fs_available": fs_avail,
-                        "ss_available": ss_avail,
-                        "ready": fs_avail and ss_avail
-                    })
-            self._send_json({'relationships': rels})
-
-        elif path == '/api/telemetry':
+        if path == "/api/services":
+            self._send_json({"services": get_services_snapshot()})
+        elif path == "/api/things":
+            self._send_json({"things": get_things_snapshot()})
+        elif path == "/api/relationships":
+            self._send_json({"relationships": get_relationships_snapshot()})
+        elif path == "/api/telemetry":
             self._send_json(get_telemetry_snapshot())
-
-        elif path == '/api/meta':
+        elif path == "/api/meta":
             with STATE_LOCK:
                 spaces = sorted({t.get("space") for t in DISCOVERED_THINGS.values() if t.get("space")})
-                targets = [
-                    f"{t['thing_id']} ({t['ip']}:{t['port']})"
-                    for t in DISCOVERED_THINGS.values() if t.get("ip")
-                ]
-                meta = {
-                    "edge_ip": get_local_ip(),
-                    "port": PORT,
-                    "space": ", ".join(spaces) if spaces else "Scanning...",
-                    "spaces": spaces,
-                    "targets": targets,
-                    "working_dir": APPS_DIR,
-                    "things_count": len(DISCOVERED_THINGS),
-                    "services_count": len(REGISTERED_SERVICES)
-                }
-            self._send_json(meta)
-
-        elif path == '/api/apps':
-            self._send_json({'apps': get_saved_apps(), 'working_dir': APPS_DIR})
-
-        elif path == '/api/apps/load':
-            filename = sanitize_iot_filename(query.get('file', [''])[0])
+                things_count = len(DISCOVERED_THINGS)
+            self._send_json({
+                "edge_ip": get_local_ip(),
+                "port": PORT,
+                "space": ", ".join(spaces) if spaces else "Scanning...",
+                "working_dir": APPS_DIR,
+                "things_count": things_count,
+            })
+        elif path == "/api/apps":
+            self._send_json({"apps": get_saved_apps(), "working_dir": APPS_DIR})
+        elif path == "/api/apps/load":
+            filename = sanitize_iot_filename(query.get("file", [""])[0])
             fpath = os.path.join(APPS_DIR, filename)
             if os.path.exists(fpath):
-                with open(fpath, 'r', encoding='utf-8') as f:
-                    app_data = json.load(f)
-                self._send_json(app_data)
+                with open(fpath, "r", encoding="utf-8") as f:
+                    self._send_json(json.load(f))
             else:
-                self._send_json({'error': 'App file not found'}, status=404)
-
-        elif path == '/api/apps/status':
-            self._send_json({'running_apps': get_app_statuses()})
-
-        elif path == '/api/execute/status':
+                self._send_json({"error": "App file not found"}, status=404)
+        elif path == "/api/apps/status":
+            self._send_json({"running_apps": get_app_statuses()})
+        elif path == "/api/execute/status":
             self._send_json({
                 "status": EDITOR_RUN["status"],
                 "telemetry": get_telemetry_snapshot(),
-                "logs": list(EDITOR_RUN["logs"])
+                "logs": list(EDITOR_RUN["logs"]),
             })
-
         else:
             super().do_GET()
 
     def do_POST(self):
-        length = int(self.headers.get('Content-Length', 0))
+        length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length).decode()) if length else {}
 
-        if self.path == '/api/register':
+        if self.path == "/api/register":
             now = time.time()
             with STATE_LOCK:
-                def _register_item(s):
-                    tid = s.get("thing")
-                    sname = s.get("name")
-                    if not tid or not sname:
-                        return
-                    kw_meta = _parse_keywords(s.get("keywords", ""))
-                    sret = s.get("return", "void")
-                    raw_t = str(s.get("atlas_type") or s.get("type") or "").strip().lower()
-                    is_sensor = (raw_t in ("report", "sensor")) or (str(sret).lower() not in ("", "void", "null"))
-                    stype = "Sensor" if is_sensor else "Actuator"
-                    sparams = s.get("params", [])
-                    sptypes = s.get("param_types", ["int"] * len(sparams))
-                    _upsert_service_locked(
-                        tid, sname, s.get("entity", "DefaultEntity"), stype,
-                        int(s.get("inputs", len(sparams))), sparams, sptypes, sret,
-                        kw_meta.get("label") or s.get("output_label", ""), kw_meta,
-                        s.get("app_category", ""), s.get("description", ""), s.get("atlas_type", ""), now
-                    )
-
                 if isinstance(body, list):
                     for item in body:
-                        _register_item(item)
+                        _register_service_dict_locked(item.get("thing"), item, now)
                 elif isinstance(body, dict):
                     if "services" in body:
                         for item in body["services"]:
-                            _register_item(item)
+                            _register_service_dict_locked(item.get("thing"), item, now)
                     else:
                         process_tweet(body, self.client_address[0])
             self._send_json({"status": "registered"})
-
-        elif self.path == '/api/execute':
-            self._send_json(execute_app_code(body.get('code', '')))
-
-        elif self.path == '/api/execute/stop':
+        elif self.path == "/api/execute":
+            self._send_json(execute_app_code(body.get("code", "")))
+        elif self.path == "/api/execute/stop":
             self._send_json(stop_editor_execution())
-
-        elif self.path in ['/api/apps/save', '/api/apps/upload']:
+        elif self.path in ("/api/apps/save", "/api/apps/upload"):
             self._send_json(save_app_file(body))
-
-        elif self.path == '/api/apps/activate':
-            self._send_json(activate_app(body.get('filename', '')))
-
-        elif self.path == '/api/apps/stop':
-            self._send_json(stop_app(body.get('filename', '')))
-
-        elif self.path == '/api/apps/delete':
-            self._send_json(delete_app(body.get('filename', '')))
-
+        elif self.path == "/api/apps/activate":
+            self._send_json(activate_app(body.get("filename", "")))
+        elif self.path == "/api/apps/stop":
+            self._send_json(stop_app(body.get("filename", "")))
+        elif self.path == "/api/apps/delete":
+            self._send_json(delete_app(body.get("filename", "")))
         else:
             self._send_json({"error": "Endpoint not found"}, status=404)
 
 
 def open_dashboard():
-    """Apre automaticamente il browser alla dashboard web."""
+    """Apre automaticamente il browser sulla dashboard web dell'IDE."""
     url = f"http://localhost:{PORT}"
     print(f"[Browser] Apertura automatica della dashboard su {url}...")
     webbrowser.open_new(url)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     start_multicast_listener()
     start_heartbeat_monitor()
 
-    server = ThreadingHTTPServer(('0.0.0.0', PORT), EdgeHandler)
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), EdgeHandler)
     print("=" * 60)
     print(f"Atlas IoT Edge Server avviato su http://localhost:{PORT}")
     print(f"IP locale nodo Edge: {get_local_ip()}")
     print(f"Atlas Working Dir:   {APPS_DIR}")
     print("=" * 60)
-
-    initial_apps = get_saved_apps()
-    print(f"[App Manager] Trovate {len(initial_apps)} app salvate in working directory.")
+    print(f"[App Manager] Trovate {len(get_saved_apps())} app salvate in working directory.")
 
     if os.environ.get("ATLAS_NO_BROWSER") != "1":
-        Timer(1.0, open_dashboard).start()
+        threading.Timer(1.0, open_dashboard).start()
 
     try:
         server.serve_forever()

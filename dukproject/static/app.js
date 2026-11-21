@@ -1,42 +1,112 @@
+// -------------------------------------------------------------
+// 1. STATO GLOBALE & COSTANTI
+// -------------------------------------------------------------
 let workspace = null;
 let editorPollTimer = null;
-let lastServicesSig = "";
+let lastBlocksSig = "";
 let discoveredServices = [];
 let discoveredRelationships = [];
+let currentApp = { filename: null, name: "New App" };
 
-// Stato dell'applicazione aperta nell'editor
-let currentApp = {
-    filename: null,
-    name: "New App"
-};
+const STATIC_TOOLBOX_CATEGORIES = [
+    {
+        "kind": "category",
+        "name": "Logic",
+        "colour": "210",
+        "contents": [
+            { "kind": "block", "type": "controls_if" },
+            { "kind": "block", "type": "logic_compare" },
+            { "kind": "block", "type": "logic_operation" },
+            { "kind": "block", "type": "logic_boolean" }
+        ]
+    },
+    {
+        "kind": "category",
+        "name": "Loops",
+        "colour": "120",
+        "contents": [
+            { "kind": "block", "type": "controls_repeat_ext" },
+            { "kind": "block", "type": "controls_whileUntil" }
+        ]
+    },
+    {
+        "kind": "category",
+        "name": "Math",
+        "colour": "230",
+        "contents": [
+            { "kind": "block", "type": "math_number" }
+        ]
+    }
+];
 
+// -------------------------------------------------------------
+// 2. UTILITY CONDIVISE
+// -------------------------------------------------------------
 function getPyGenerator() {
-    if (window.python && window.python.pythonGenerator) {
-        return window.python.pythonGenerator;
-    }
-    if (window.Blockly && window.Blockly.Python) {
-        return window.Blockly.Python;
-    }
+    if (window.python && window.python.pythonGenerator) return window.python.pythonGenerator;
+    if (window.Blockly && window.Blockly.Python) return window.Blockly.Python;
     return null;
 }
 
+function postJson(url, body = {}) {
+    return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    }).then(res => res.json());
+}
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function sanitizePyIdent(raw) {
+    let clean = String(raw || '').replace(/[^A-Za-z0-9_]/g, '_');
+    if (!clean || /^[0-9]/.test(clean)) clean = '_' + clean;
+    return clean;
+}
+
+function getServiceBlockType(s) {
+    return `atlas_${sanitizePyIdent(s.thing)}_${sanitizePyIdent(s.name)}`.toLowerCase();
+}
+
+function getRelationshipBlockType(r) {
+    return `atlas_rel_${sanitizePyIdent(r.thing)}_${sanitizePyIdent(r.name)}`.toLowerCase();
+}
+
+function isSensorService(s) {
+    const t = String(s.atlas_type || s.type || '').trim().toLowerCase();
+    const ret = String(s.return || 'void').trim().toLowerCase();
+    return t === 'report' || t === 'sensor' || (ret !== '' && ret !== 'void' && ret !== 'null');
+}
+
+function _isBinaryOptions(options) {
+    return Array.isArray(options) && options.length > 0 &&
+        options.every(o => ['0', '1', 'true', 'false'].includes(String(o.value).toLowerCase()));
+}
+
+// -------------------------------------------------------------
+// 3. INIZIALIZZAZIONE & NAVIGAZIONE TAB
+// -------------------------------------------------------------
 window.addEventListener('load', () => {
     initTabs();
     initBlockly();
-    fetchMeta();
-    fetchThings();
-    fetchServices();
-    fetchRelationships();
+    triggerScan();
     fetchSavedApps();
     fetchAppStatus();
-    fetchTelemetry();
 
-    // Polling periodico per heartbeat, servizi, device status e stato app
+    // Polling periodico per heartbeat, servizi, relazioni, device status e stato app
     setInterval(fetchServices, 2500);
+    setInterval(fetchRelationships, 2500);
     setInterval(() => { fetchThings(); fetchMeta(); }, 3000);
     setInterval(fetchTelemetry, 1500);
     setInterval(fetchAppStatus, 1500);
-    setInterval(fetchRelationships, 2500);
 
     // Controlli App Manager
     document.getElementById('btn-start-new-app').addEventListener('click', startNewApp);
@@ -46,13 +116,13 @@ window.addEventListener('load', () => {
     document.getElementById('app-file-input').addEventListener('change', handleAppFileUpload);
     document.getElementById('btn-back-to-apps').addEventListener('click', showManagerView);
 
-    // Scan / Refresh buttons
+    // Pulsanti Scan / Refresh
     const btnScanThings = document.getElementById('btn-scan-things');
     if (btnScanThings) btnScanThings.addEventListener('click', triggerScan);
     const btnScanServices = document.getElementById('btn-scan-services');
     if (btnScanServices) btnScanServices.addEventListener('click', triggerScan);
 
-    // Controlli Editor (senza Start Loop)
+    // Controlli Editor
     document.getElementById('btn-save-app').addEventListener('click', () => saveApp(false));
     document.getElementById('btn-finalize-app').addEventListener('click', () => saveApp(true));
     document.getElementById('btn-run').addEventListener('click', runCode);
@@ -60,9 +130,6 @@ window.addEventListener('load', () => {
     document.getElementById('btn-clear').addEventListener('click', clearBlocks);
 });
 
-// -------------------------------------------------------------
-// 1. GESTIONE TAB PRINCIPALI
-// -------------------------------------------------------------
 function initTabs() {
     const tabButtons = document.querySelectorAll('.tab-btn');
     tabButtons.forEach(btn => {
@@ -74,9 +141,7 @@ function initTabs() {
 
             btn.classList.add('active');
             const targetContent = document.getElementById(targetId);
-            if (targetContent) {
-                targetContent.classList.add('active');
-            }
+            if (targetContent) targetContent.classList.add('active');
 
             if (targetId === 'tab-things') {
                 fetchThings();
@@ -89,23 +154,108 @@ function initTabs() {
                 fetchSavedApps();
                 fetchAppStatus();
                 fetchTelemetry();
-                if (workspace) {
-                    setTimeout(() => Blockly.svgResize(workspace), 50);
-                }
+                if (workspace) setTimeout(() => Blockly.svgResize(workspace), 50);
             }
         });
     });
 }
 
-// -------------------------------------------------------------
-// 2. RECUPERO METADATI SPACE & THINGS HEARTBEAT
-// -------------------------------------------------------------
 function triggerScan() {
     fetchMeta();
     fetchThings();
     fetchServices();
     fetchRelationships();
     fetchTelemetry();
+}
+
+// -------------------------------------------------------------
+// 4. DISCOVERY SMART SPACE (Meta, Things, Services, Relationships)
+// -------------------------------------------------------------
+function fetchMeta() {
+    fetch('/api/meta')
+        .then(res => res.json())
+        .then(meta => {
+            if (meta.space) document.getElementById('meta-space').textContent = meta.space;
+            if (meta.edge_ip) document.getElementById('meta-edge').textContent = `${meta.edge_ip}:${meta.port}`;
+            const thingsEl = document.getElementById('meta-things');
+            if (thingsEl && meta.things_count !== undefined) thingsEl.textContent = String(meta.things_count);
+            if (meta.working_dir) {
+                const badge = document.getElementById('working-dir-display');
+                if (badge) badge.textContent = meta.working_dir;
+            }
+        })
+        .catch(err => console.warn('Meta fetch warning:', err));
+}
+
+function fetchThings() {
+    fetch('/api/things')
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('things-body');
+            if (!tbody) return;
+            const things = data.things || [];
+            if (things.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#777; padding:16px;">Scanning Smart Space for Atlas Things...</td></tr>';
+                return;
+            }
+            tbody.innerHTML = things.map(t => {
+                const entitiesStr = (t.entities && t.entities.length > 0)
+                    ? t.entities.map(e => `${e.name || e.id} (${e.id})`).join(', ')
+                    : '--';
+                const isOffline = t.status === 'offline';
+                const badgeClass = isOffline ? 'badge-offline' : 'badge-active';
+                const statusLabel = isOffline ? 'Offline' : 'Online';
+                const cycleInfo = t.observed_cycle ? ` (cycle ~${t.observed_cycle}s)` : '';
+                return `
+                    <tr>
+                        <td><b>${escapeHtml(t.thing_id)}</b></td>
+                        <td>${escapeHtml(t.name)}</td>
+                        <td><code>${escapeHtml(t.ip || '--')}:${escapeHtml(t.port || '')}</code></td>
+                        <td><span class="meta-badge">${escapeHtml(t.space || '--')}</span></td>
+                        <td>${escapeHtml(entitiesStr)}</td>
+                        <td style="font-size:12px; color:#555;">${escapeHtml(t.last_seen_ago || '--')}${escapeHtml(cycleInfo)}</td>
+                        <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
+                    </tr>
+                `;
+            }).join('');
+        })
+        .catch(err => console.warn('Error fetching things:', err));
+}
+
+function fetchServices() {
+    fetch('/api/services')
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('services-body');
+            const services = data.services || [];
+            discoveredServices = services;
+
+            if (tbody) {
+                if (services.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#777; padding:16px;">Scanning Smart Space for Atlas services... Waiting for Things to announce.</td></tr>';
+                } else {
+                    tbody.innerHTML = services.map(s => {
+                        const inputDisplay = (s.params && s.params.length > 0)
+                            ? `${s.inputs} (${escapeHtml(s.params.map((p, i) => `${p}:${(s.param_types || [])[i] || '?'}`).join(', '))})`
+                            : (s.inputs !== undefined ? s.inputs : 0);
+                        const sensorFlag = isSensorService(s);
+                        return `
+                            <tr>
+                                <td><b>${escapeHtml(s.thing)}</b></td>
+                                <td>${escapeHtml(s.entity || '--')}</td>
+                                <td><b>${escapeHtml(s.name)}</b></td>
+                                <td><span style="color: ${sensorFlag ? '#0056b3' : '#28a745'}; font-weight:bold;">${escapeHtml(s.type || 'Actuator')}</span></td>
+                                <td>${inputDisplay}</td>
+                                <td><code>${escapeHtml(s.return || 'void')}${s.unit ? ` (${escapeHtml(s.unit)})` : ''}</code></td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+
+            syncDynamicBlocks(services);
+        })
+        .catch(err => console.warn('Error fetching services:', err));
 }
 
 function fetchRelationships() {
@@ -156,100 +306,24 @@ function fetchRelationships() {
         .catch(err => console.warn('Error fetching relationships:', err));
 }
 
-function fetchThings() {
-    fetch('/api/things')
-        .then(res => res.json())
-        .then(data => {
-            const tbody = document.getElementById('things-body');
-            if (!tbody) return;
-            const things = data.things || [];
-            if (things.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#777; padding:16px;">Scanning Smart Space for Atlas Things...</td></tr>';
-                return;
-            }
-            tbody.innerHTML = things.map(t => {
-                const entitiesStr = (t.entities && t.entities.length > 0)
-                    ? t.entities.map(e => `${e.name || e.id} (${e.id})`).join(', ')
-                    : '--';
-                const isOffline = t.status === 'offline';
-                const badgeClass = isOffline ? 'badge-offline' : 'badge-active';
-                const statusLabel = isOffline ? 'Offline' : 'Online';
-                const cycleInfo = t.observed_cycle ? ` (cycle ~${t.observed_cycle}s)` : '';
-                return `
-                    <tr>
-                        <td><b>${escapeHtml(t.thing_id)}</b></td>
-                        <td>${escapeHtml(t.name)}</td>
-                        <td><code>${escapeHtml(t.ip || '--')}:${escapeHtml(t.port || '')}</code></td>
-                        <td><span class="meta-badge">${escapeHtml(t.space || '--')}</span></td>
-                        <td>${escapeHtml(entitiesStr)}</td>
-                        <td style="font-size:12px; color:#555;">${escapeHtml(t.last_seen_ago || '--')}${escapeHtml(cycleInfo)}</td>
-                        <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
-                    </tr>
-                `;
-            }).join('');
-        })
-        .catch(err => console.warn('Error fetching things:', err));
-}
-
-function fetchMeta() {
-    fetch('/api/meta')
-        .then(res => res.json())
-        .then(meta => {
-            if (meta.space) document.getElementById('meta-space').textContent = meta.space;
-            if (meta.edge_ip) document.getElementById('meta-edge').textContent = `${meta.edge_ip}:${meta.port}`;
-            const thingsEl = document.getElementById('meta-things');
-            if (thingsEl && meta.things_count !== undefined) thingsEl.textContent = String(meta.things_count);
-            if (meta.working_dir) {
-                const badge = document.getElementById('working-dir-display');
-                if (badge) badge.textContent = meta.working_dir;
-            }
-        })
-        .catch(err => console.warn('Meta fetch warning:', err));
-}
-
 // -------------------------------------------------------------
-// 3. INIZIALIZZAZIONE BLOCKLY
+// 5. BLOCKLY EDITOR & GENERAZIONE DINAMICA BLOCCHI
 // -------------------------------------------------------------
-function initBlockly() {
-    const initialToolbox = {
+function _buildToolboxConfig(sensorBlocks = [], actuatorBlocks = [], relationshipBlocks = []) {
+    return {
         "kind": "categoryToolbox",
         "contents": [
-            { "kind": "category", "name": "Sensors", "colour": "210", "contents": [] },
-            { "kind": "category", "name": "Actuators", "colour": "120", "contents": [] },
-            { "kind": "category", "name": "Relationships", "colour": "290", "contents": [] },
-            {
-                "kind": "category",
-                "name": "Logic",
-                "colour": "210",
-                "contents": [
-                    { "kind": "block", "type": "controls_if" },
-                    { "kind": "block", "type": "logic_compare" },
-                    { "kind": "block", "type": "logic_operation" },
-                    { "kind": "block", "type": "logic_boolean" }
-                ]
-            },
-            {
-                "kind": "category",
-                "name": "Loops",
-                "colour": "120",
-                "contents": [
-                    { "kind": "block", "type": "controls_repeat_ext" },
-                    { "kind": "block", "type": "controls_whileUntil" }
-                ]
-            },
-            {
-                "kind": "category",
-                "name": "Math",
-                "colour": "230",
-                "contents": [
-                    { "kind": "block", "type": "math_number" }
-                ]
-            }
+            { "kind": "category", "name": "Sensors", "colour": "210", "contents": sensorBlocks },
+            { "kind": "category", "name": "Actuators", "colour": "120", "contents": actuatorBlocks },
+            { "kind": "category", "name": "Relationships", "colour": "290", "contents": relationshipBlocks },
+            ...STATIC_TOOLBOX_CATEGORIES
         ]
     };
+}
 
+function initBlockly() {
     workspace = Blockly.inject('blocklyDiv', {
-        toolbox: initialToolbox,
+        toolbox: _buildToolboxConfig(),
         trashcan: true,
         scrollbars: true,
         sounds: false,
@@ -263,32 +337,7 @@ function initBlockly() {
         }
     });
 
-    workspace.addChangeListener(() => {
-        updateCodePreview();
-    });
-}
-
-// -------------------------------------------------------------
-// 4. GENERAZIONE DINAMICA BLOCCHI (100% guidata da DDL Atlas)
-// -------------------------------------------------------------
-function sanitizePyIdent(raw) {
-    let clean = String(raw || '').replace(/[^A-Za-z0-9_]/g, '_');
-    if (!clean || /^[0-9]/.test(clean)) clean = '_' + clean;
-    return clean;
-}
-
-function getServiceBlockType(s) {
-    return `atlas_${sanitizePyIdent(s.thing)}_${sanitizePyIdent(s.name)}`.toLowerCase();
-}
-
-function getRelationshipBlockType(r) {
-    return `atlas_rel_${sanitizePyIdent(r.thing)}_${sanitizePyIdent(r.name)}`.toLowerCase();
-}
-
-function isSensorService(s) {
-    const t = String(s.atlas_type || s.type || '').trim().toLowerCase();
-    const ret = String(s.return || 'void').trim().toLowerCase();
-    return t === 'report' || t === 'sensor' || (ret !== '' && ret !== 'void' && ret !== 'null');
+    workspace.addChangeListener(updateCodePreview);
 }
 
 function _formatPyArg(val, ptype) {
@@ -303,18 +352,11 @@ function _formatPyArg(val, ptype) {
 function _buildFieldDef(i, ptype, options, prefix = 'PARAM') {
     const name = `${prefix}_${i}`;
     const pt = String(ptype || '').toLowerCase();
-    const hasOpts = Array.isArray(options) && options.length > 0;
-    const isBinaryOpts = hasOpts &&
-        options.every(o => ['0', '1', 'true', 'false'].includes(String(o.value).toLowerCase()));
 
     if (pt === 'bool' || pt === 'boolean') {
-        return {
-            "type": "field_dropdown",
-            "name": name,
-            "options": [["0", "0"], ["1", "1"]]
-        };
+        return { "type": "field_dropdown", "name": name, "options": [["0", "0"], ["1", "1"]] };
     }
-    if (hasOpts && !isBinaryOpts) {
+    if (Array.isArray(options) && options.length > 0 && !_isBinaryOptions(options)) {
         return {
             "type": "field_dropdown",
             "name": name,
@@ -327,13 +369,14 @@ function _buildFieldDef(i, ptype, options, prefix = 'PARAM') {
     return { "type": "field_number", "name": name, "value": 0 };
 }
 
-function _buildServiceCallSpec(s, prefix) {
+function _buildServiceCallSpec(s, prefix = 'PARAM') {
     const numInputs = s.inputs !== undefined ? s.inputs : (s.num_inputs || 0);
     const params = Array.isArray(s.params) ? s.params : [];
     const paramTypes = Array.isArray(s.param_types) ? s.param_types : [];
     const options = Array.isArray(s.options) ? s.options : [];
     const args = [];
     let text = `${s.thing}.${s.name}(`;
+
     for (let i = 0; i < numInputs; i++) {
         const pLabel = params[i] || `p${i + 1}`;
         const pType = paramTypes[i] || 'int';
@@ -342,7 +385,7 @@ function _buildServiceCallSpec(s, prefix) {
         if (i < numInputs - 1) text += ',';
     }
     text += numInputs > 0 ? ' )' : ')';
-    return { text, args, numInputs, paramTypes };
+    return { text, args };
 }
 
 function _buildCompareValueField(retType) {
@@ -356,7 +399,7 @@ function _buildCompareValueField(retType) {
     return { "type": "field_number", "name": "REL_VAL", "value": 0 };
 }
 
-function _readCallArgs(block, s, prefix) {
+function _readCallArgs(block, s, prefix = 'PARAM') {
     const numInputs = s.inputs !== undefined ? s.inputs : (s.num_inputs || 0);
     const paramTypes = Array.isArray(s.param_types) ? s.param_types : [];
     const callArgs = [];
@@ -367,14 +410,24 @@ function _readCallArgs(block, s, prefix) {
     return `${sanitizePyIdent(s.thing)}.${sanitizePyIdent(s.name)}(${callArgs.join(', ')})`;
 }
 
-function _buildTooltip(s, thingId, isSensor) {
+function _buildTooltip(s, isSensor) {
     const parts = [];
     if (s.description) parts.push(s.description);
     if (s.app_category) parts.push(`[${s.app_category}]`);
     if (isSensor && s.output_label) {
         parts.push(`Output: ${s.output_label}${s.unit ? ` (${s.unit})` : ''}`);
     }
-    return parts.length > 0 ? parts.join(' • ') : `${thingId}.${s.name}`;
+    return parts.length > 0 ? parts.join(' • ') : `${s.thing}.${s.name}`;
+}
+
+function defineBlock(def) {
+    if (Blockly.common && Blockly.common.defineBlocksWithJsonArray) {
+        Blockly.common.defineBlocksWithJsonArray([def]);
+    } else if (Blockly.defineBlocksWithJsonArray) {
+        Blockly.defineBlocksWithJsonArray([def]);
+    } else {
+        Blockly.Blocks[def.type] = { init: function() { this.jsonInit(def); } };
+    }
 }
 
 function syncDynamicBlocks(services = discoveredServices, relationships = discoveredRelationships) {
@@ -393,42 +446,25 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
     ].join('|')).join(';');
     const sig = `${svcSig}##${relSig}`;
 
-    if (sig === lastServicesSig) return;
-    lastServicesSig = sig;
+    if (sig === lastBlocksSig) return;
+    lastBlocksSig = sig;
 
     const pyGen = getPyGenerator();
 
+    // 1. Blocchi per ogni singolo Servizio
     services.forEach(s => {
-        const thingId = s.thing;
-        const pyThing = sanitizePyIdent(thingId);
-        const pyService = sanitizePyIdent(s.name);
-        if (!thingId || !s.name) return;
+        if (!s.thing || !s.name) return;
 
         const blockType = getServiceBlockType(s);
         const isSensor = isSensorService(s);
-        const numInputs = s.inputs !== undefined ? s.inputs : (s.num_inputs || 0);
-        const params = Array.isArray(s.params) ? s.params : [];
-        const paramTypes = Array.isArray(s.param_types) ? s.param_types : [];
-        const options = Array.isArray(s.options) ? s.options : [];
-
-        const args = [];
-        let msg = `${thingId}.${s.name}(`;
-        for (let i = 0; i < numInputs; i++) {
-            const pLabel = params[i] || `p${i + 1}`;
-            const pType = paramTypes[i] || 'int';
-            args.push(_buildFieldDef(i, pType, options));
-            msg += ` ${pLabel}: %${i + 1}`;
-            if (i < numInputs - 1) msg += ',';
-        }
-        msg += numInputs > 0 ? ' )' : ')';
-
+        const callSpec = _buildServiceCallSpec(s, 'PARAM');
         const blockDef = {
             "type": blockType,
-            "message0": msg,
+            "message0": callSpec.text,
             "colour": isSensor ? 210 : 120,
-            "tooltip": _buildTooltip(s, thingId, isSensor)
+            "tooltip": _buildTooltip(s, isSensor)
         };
-        if (args.length > 0) blockDef.args0 = args;
+        if (callSpec.args.length > 0) blockDef.args0 = callSpec.args;
 
         if (isSensor) {
             const ret = String(s.return || '').toLowerCase();
@@ -442,18 +478,14 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
 
         if (pyGen) {
             const fn = function(block) {
-                const callArgs = [];
-                for (let i = 0; i < numInputs; i++) {
-                    const rawVal = block.getFieldValue(`PARAM_${i}`);
-                    callArgs.push(_formatPyArg(rawVal, paramTypes[i] || 'int'));
-                }
-                const expr = `${pyThing}.${pyService}(${callArgs.join(', ')})`;
+                const expr = _readCallArgs(block, s, 'PARAM');
                 return isSensor ? [expr, 0] : `${expr}\n`;
             };
             pyGen.forBlock ? (pyGen.forBlock[blockType] = fn) : (pyGen[blockType] = fn);
         }
     });
 
+    // 2. Blocchi per ogni Relationship pronta (con entrambi i device/servizi attivi)
     relationships.forEach(r => {
         const fsSvc = svcMap.get(`${r.fs_thing}::${r.fs_name}`);
         const ssSvc = svcMap.get(`${r.ss_thing}::${r.ss_name}`);
@@ -462,7 +494,6 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
         const blockType = getRelationshipBlockType(r);
         const fsCall = _buildServiceCallSpec(fsSvc, 'FS_PARAM');
         const ssCall = _buildServiceCallSpec(ssSvc, 'SS_PARAM');
-
         const blockDef = {
             "type": blockType,
             "colour": 290,
@@ -506,8 +537,7 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
                 const ssExpr = _readCallArgs(block, ssSvc, 'SS_PARAM');
                 if (r.kind === 'condition') {
                     const op = block.getFieldValue('REL_OP') || '<';
-                    const cmpRaw = block.getFieldValue('REL_VAL');
-                    const cmpVal = _formatPyArg(cmpRaw, fsSvc.return || 'float');
+                    const cmpVal = _formatPyArg(block.getFieldValue('REL_VAL'), fsSvc.return || 'float');
                     return `_rel_val = ${fsExpr}\nif _rel_val is not None and _rel_val ${op} ${cmpVal}:\n${indent}${ssExpr}\n`;
                 }
                 return `if ${fsExpr} is not None:\n${indent}${ssExpr}\n`;
@@ -519,18 +549,6 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
     updateToolbox();
 }
 
-function defineBlock(def) {
-    if (Blockly.common && Blockly.common.defineBlocksWithJsonArray) {
-        Blockly.common.defineBlocksWithJsonArray([def]);
-    } else if (Blockly.defineBlocksWithJsonArray) {
-        Blockly.defineBlocksWithJsonArray([def]);
-    } else {
-        Blockly.Blocks[def.type] = {
-            init: function() { this.jsonInit(def); }
-        };
-    }
-}
-
 function updateToolbox() {
     if (!workspace) return;
     const sensorBlocks = [];
@@ -539,12 +557,8 @@ function updateToolbox() {
     const svcSet = new Set(discoveredServices.map(s => `${s.thing}::${s.name}`));
 
     discoveredServices.forEach(s => {
-        const blockType = getServiceBlockType(s);
-        if (isSensorService(s)) {
-            sensorBlocks.push({ "kind": "block", "type": blockType });
-        } else {
-            actuatorBlocks.push({ "kind": "block", "type": blockType });
-        }
+        const block = { "kind": "block", "type": getServiceBlockType(s) };
+        (isSensorService(s) ? sensorBlocks : actuatorBlocks).push(block);
     });
 
     discoveredRelationships.forEach(r => {
@@ -553,97 +567,28 @@ function updateToolbox() {
         }
     });
 
-    workspace.updateToolbox({
-        "kind": "categoryToolbox",
-        "contents": [
-            { "kind": "category", "name": "Sensors", "colour": "210", "contents": sensorBlocks },
-            { "kind": "category", "name": "Actuators", "colour": "120", "contents": actuatorBlocks },
-            { "kind": "category", "name": "Relationships", "colour": "290", "contents": relationshipBlocks },
-            {
-                "kind": "category",
-                "name": "Logic",
-                "colour": "210",
-                "contents": [
-                    { "kind": "block", "type": "controls_if" },
-                    { "kind": "block", "type": "logic_compare" },
-                    { "kind": "block", "type": "logic_operation" },
-                    { "kind": "block", "type": "logic_boolean" }
-                ]
-            },
-            {
-                "kind": "category",
-                "name": "Loops",
-                "colour": "120",
-                "contents": [
-                    { "kind": "block", "type": "controls_repeat_ext" },
-                    { "kind": "block", "type": "controls_whileUntil" }
-                ]
-            },
-            {
-                "kind": "category",
-                "name": "Math",
-                "colour": "230",
-                "contents": [
-                    { "kind": "block", "type": "math_number" }
-                ]
-            }
-        ]
-    });
-}
-
-function fetchServices() {
-    fetch('/api/services')
-        .then(res => res.json())
-        .then(data => {
-            const tbody = document.getElementById('services-body');
-            const services = data.services || [];
-            discoveredServices = services;
-
-            if (services.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#777; padding:16px;">Scanning Smart Space for Atlas services... Waiting for Things to announce.</td></tr>';
-            } else {
-                tbody.innerHTML = services.map(s => {
-                    const inputDisplay = (s.params && s.params.length > 0)
-                        ? `${s.inputs} (${escapeHtml(s.params.map((p, i) => `${p}:${(s.param_types || [])[i] || '?'}`).join(', '))})`
-                        : (s.inputs !== undefined ? s.inputs : 0);
-                    const sensorFlag = isSensorService(s);
-                    return `
-                        <tr>
-                            <td><b>${escapeHtml(s.thing)}</b></td>
-                            <td>${escapeHtml(s.entity || '--')}</td>
-                            <td><b>${escapeHtml(s.name)}</b></td>
-                            <td><span style="color: ${sensorFlag ? '#0056b3' : '#28a745'}; font-weight:bold;">${escapeHtml(s.type || 'Actuator')}</span></td>
-                            <td>${inputDisplay}</td>
-                            <td><code>${escapeHtml(s.return || 'void')}${s.unit ? ` (${escapeHtml(s.unit)})` : ''}</code></td>
-                        </tr>
-                    `;
-                }).join('');
-            }
-
-            syncDynamicBlocks(services);
-        })
-        .catch(err => console.warn('Error fetching services:', err));
+    workspace.updateToolbox(_buildToolboxConfig(sensorBlocks, actuatorBlocks, relationshipBlocks));
 }
 
 function getGeneratedCode() {
     const pyGen = getPyGenerator();
-    if (!pyGen || !workspace) return "";
-    return pyGen.workspaceToCode(workspace).trim();
+    return (pyGen && workspace) ? pyGen.workspaceToCode(workspace).trim() : "";
 }
 
 function updateCodePreview() {
-    const code = getGeneratedCode();
     const previewEl = document.getElementById('code-preview');
-    previewEl.textContent = code || "# Drag blocks above to see the generated Python code...";
+    if (previewEl) {
+        previewEl.textContent = getGeneratedCode() || "# Drag blocks above to see the generated Python code...";
+    }
 }
 
 // -------------------------------------------------------------
-// 5. DEVICE & STATUS (Generico: guidato solo dai metadati Atlas)
+// 6. DEVICE & STATUS (Generico: guidato solo dai metadati Atlas)
 // -------------------------------------------------------------
 function fetchTelemetry() {
     fetch('/api/telemetry')
         .then(res => res.json())
-        .then(telemetry => renderTelemetry(telemetry))
+        .then(renderTelemetry)
         .catch(err => console.warn('Device status fetch error:', err));
 }
 
@@ -658,7 +603,7 @@ function _formatValueWithUnit(val, unit) {
 function _isBinaryMeta(val, cmeta) {
     if (cmeta && cmeta.unit) return false;
     if (cmeta && Array.isArray(cmeta.options) && cmeta.options.length > 0) {
-        return cmeta.options.every(o => ['0', '1', 'true', 'false'].includes(String(o.value).toLowerCase()));
+        return _isBinaryOptions(cmeta.options);
     }
     if (cmeta && cmeta.ptype === 'bool') return true;
     return typeof val === 'boolean';
@@ -727,7 +672,7 @@ function renderTelemetry(telemetry) {
 }
 
 // -------------------------------------------------------------
-// 6. APP MANAGER LOGIC
+// 7. APP MANAGER (Save, Upload, Open, Activate, Stop, Delete)
 // -------------------------------------------------------------
 function showManagerView() {
     document.getElementById('apps-manager-view').style.display = 'block';
@@ -738,9 +683,7 @@ function showManagerView() {
 function showEditorView() {
     document.getElementById('apps-manager-view').style.display = 'none';
     document.getElementById('apps-editor-view').style.display = 'block';
-    if (workspace) {
-        setTimeout(() => Blockly.svgResize(workspace), 50);
-    }
+    if (workspace) setTimeout(() => Blockly.svgResize(workspace), 50);
 }
 
 function startNewApp() {
@@ -756,6 +699,7 @@ function fetchSavedApps() {
         .then(res => res.json())
         .then(data => {
             const tbody = document.getElementById('saved-apps-body');
+            if (!tbody) return;
             const apps = data.apps || [];
 
             if (apps.length === 0) {
@@ -799,7 +743,6 @@ function openAppEditor(filename) {
                 filename: data.filename || filename,
                 name: data.name || filename.replace(/\.iot$/i, '')
             };
-
             document.getElementById('current-app-name').textContent = currentApp.name;
             document.getElementById('current-app-file').textContent = `(${currentApp.filename})`;
 
@@ -826,9 +769,7 @@ function openAppEditor(filename) {
 function saveApp(isFinalize = false) {
     if (!workspace) return;
 
-    let filename = currentApp.filename;
-    let name = currentApp.name;
-
+    let { filename, name } = currentApp;
     if (!filename) {
         const inputName = prompt("Enter App Name (extension .iot will be automatically assigned):", "MyIoTApp");
         if (!inputName || inputName.trim() === "") return;
@@ -836,28 +777,19 @@ function saveApp(isFinalize = false) {
         const clean = inputName.trim();
         filename = clean.endsWith('.iot') ? clean : `${clean}.iot`;
         name = filename.slice(0, -4);
-        currentApp.filename = filename;
-        currentApp.name = name;
+        currentApp = { filename, name };
     }
 
-    const payload = {
-        name: name,
-        filename: filename,
+    postJson('/api/apps/save', {
+        name,
+        filename,
         blockly_state: Blockly.serialization.workspaces.save(workspace),
         code: getGeneratedCode()
-    };
-
-    fetch('/api/apps/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
     })
-    .then(res => res.json())
     .then(data => {
         document.getElementById('current-app-name').textContent = data.name;
         document.getElementById('current-app-file').textContent = `(${data.filename})`;
         document.getElementById('log-output').textContent = `[App Manager] App successfully saved into ${data.filename}`;
-
         if (isFinalize) {
             alert(`IoT App "${data.name}" finalized and saved on machine!`);
             showManagerView();
@@ -883,17 +815,12 @@ function handleAppFileUpload(e) {
             if (!content.filename) content.filename = file.name;
             if (!content.name) content.name = file.name.replace(/\.iot$/i, '');
 
-            fetch('/api/apps/upload', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(content)
-            })
-            .then(res => res.json())
-            .then(data => {
-                alert(`App "${data.name}" successfully uploaded and saved into Atlas working directory!`);
-                openAppEditor(data.filename);
-            })
-            .catch(err => alert(`Error uploading app to server: ${err.message}`));
+            postJson('/api/apps/upload', content)
+                .then(data => {
+                    alert(`App "${data.name}" successfully uploaded and saved into Atlas working directory!`);
+                    openAppEditor(data.filename);
+                })
+                .catch(err => alert(`Error uploading app to server: ${err.message}`));
         } catch (err) {
             alert(`Error parsing .iot file: ${err.message}. Ensure the file contains valid JSON.`);
         }
@@ -903,21 +830,16 @@ function handleAppFileUpload(e) {
 }
 
 function activateApp(filename) {
-    fetch('/api/apps/activate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.error) {
-            alert(`Activation error: ${data.error}`);
-            return;
-        }
-        document.getElementById('log-output').textContent = `[Lifecycle] Activated application "${data.app.name}" (${filename}) at ${data.app.start_time}`;
-        fetchAppStatus();
-    })
-    .catch(err => alert(`Activation failed: ${err.message}`));
+    postJson('/api/apps/activate', { filename })
+        .then(data => {
+            if (data.error) {
+                alert(`Activation error: ${data.error}`);
+                return;
+            }
+            document.getElementById('log-output').textContent = `[Lifecycle] Activated application "${data.app.name}" (${filename}) at ${data.app.start_time}`;
+            fetchAppStatus();
+        })
+        .catch(err => alert(`Activation failed: ${err.message}`));
 }
 
 function stopApp(filename, btnEl) {
@@ -925,47 +847,35 @@ function stopApp(filename, btnEl) {
         btnEl.disabled = true;
         btnEl.textContent = 'Stopping...';
     }
-    fetch('/api/apps/stop', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.error) {
-            alert(data.error);
-        } else {
-            document.getElementById('log-output').textContent = `[Lifecycle] Stopped application "${filename}". Actuators reset.`;
-        }
-        if (data.telemetry) renderTelemetry(data.telemetry);
-        fetchAppStatus();
-        fetchTelemetry();
-    })
-    .catch(err => alert(`Stop failed: ${err.message}`));
+    postJson('/api/apps/stop', { filename })
+        .then(data => {
+            if (data.error) {
+                alert(data.error);
+            } else {
+                document.getElementById('log-output').textContent = `[Lifecycle] Stopped application "${filename}". Actuators reset.`;
+            }
+            if (data.telemetry) renderTelemetry(data.telemetry);
+            fetchAppStatus();
+            fetchTelemetry();
+        })
+        .catch(err => alert(`Stop failed: ${err.message}`));
 }
 
 function deleteApp(filename) {
-    if (!confirm(`Are you sure you want to permanently delete "${filename}" from IDE and local storage?`)) {
-        return;
-    }
+    if (!confirm(`Are you sure you want to permanently delete "${filename}" from IDE and local storage?`)) return;
 
-    fetch('/api/apps/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.error) {
-            alert(`Delete error: ${data.error}`);
-            return;
-        }
-        fetchSavedApps();
-        fetchAppStatus();
-        fetchTelemetry();
-        document.getElementById('log-output').textContent = `[App Manager] Deleted "${filename}" from local storage.`;
-    })
-    .catch(err => alert(`Delete failed: ${err.message}`));
+    postJson('/api/apps/delete', { filename })
+        .then(data => {
+            if (data.error) {
+                alert(`Delete error: ${data.error}`);
+                return;
+            }
+            fetchSavedApps();
+            fetchAppStatus();
+            fetchTelemetry();
+            document.getElementById('log-output').textContent = `[App Manager] Deleted "${filename}" from local storage.`;
+        })
+        .catch(err => alert(`Delete failed: ${err.message}`));
 }
 
 function fetchAppStatus() {
@@ -973,6 +883,7 @@ function fetchAppStatus() {
         .then(res => res.json())
         .then(data => {
             const tbody = document.getElementById('status-panel-body');
+            if (!tbody) return;
             const apps = data.running_apps || [];
 
             if (apps.length === 0) {
@@ -981,14 +892,12 @@ function fetchAppStatus() {
             }
 
             tbody.innerHTML = apps.map(app => {
-                let badgeClass = 'badge-stopped';
-                if (app.status === 'active') badgeClass = 'badge-active';
-                else if (app.status === 'completed') badgeClass = 'badge-completed';
-
+                const badgeClass = app.status === 'active'
+                    ? 'badge-active'
+                    : (app.status === 'completed' ? 'badge-completed' : 'badge-stopped');
                 const actionBtn = app.status === 'active'
                     ? `<button class="btn-sm btn-danger" onclick="stopApp('${escapeHtml(app.filename)}', this)">STOP</button>`
                     : `<span style="color:#888; font-size:11px;">--</span>`;
-
                 return `
                     <tr>
                         <td><strong>${escapeHtml(app.name)}</strong></td>
@@ -1004,7 +913,7 @@ function fetchAppStatus() {
 }
 
 // -------------------------------------------------------------
-// 7. ESECUZIONE LIVE DALL'EDITOR (Run / Stop, senza Start Loop)
+// 8. ESECUZIONE LIVE DALL'EDITOR (Run / Stop / Clear)
 // -------------------------------------------------------------
 function setEditorRunningUI(running) {
     const runBtn = document.getElementById('btn-run');
@@ -1046,27 +955,22 @@ function runCode() {
     stopEditorPolling();
     setEditorRunningUI(true);
 
-    fetch('/api/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.telemetry) renderTelemetry(data.telemetry);
-        if (data.logs) {
-            document.getElementById('log-output').textContent = data.logs.join('\n') || 'Execution finished.';
-        }
-        if (data.status === 'running') {
-            editorPollTimer = setInterval(pollEditorStatus, 450);
-        } else {
+    postJson('/api/execute', { code })
+        .then(data => {
+            if (data.telemetry) renderTelemetry(data.telemetry);
+            if (data.logs) {
+                document.getElementById('log-output').textContent = data.logs.join('\n') || 'Execution finished.';
+            }
+            if (data.status === 'running') {
+                editorPollTimer = setInterval(pollEditorStatus, 450);
+            } else {
+                setEditorRunningUI(false);
+            }
+        })
+        .catch(err => {
+            document.getElementById('log-output').textContent = 'Error: ' + err.message;
             setEditorRunningUI(false);
-        }
-    })
-    .catch(err => {
-        document.getElementById('log-output').textContent = 'Error: ' + err.message;
-        setEditorRunningUI(false);
-    });
+        });
 }
 
 function stopEditorRun() {
@@ -1074,23 +978,18 @@ function stopEditorRun() {
     const stopBtn = document.getElementById('btn-stop');
     if (stopBtn) stopBtn.disabled = true;
 
-    fetch('/api/execute/stop', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.telemetry) renderTelemetry(data.telemetry);
-        if (data.logs) {
-            document.getElementById('log-output').textContent = data.logs.join('\n');
-        }
-        setEditorRunningUI(false);
-    })
-    .catch(err => {
-        document.getElementById('log-output').textContent = 'Stop error: ' + err.message;
-        setEditorRunningUI(false);
-    });
+    postJson('/api/execute/stop')
+        .then(data => {
+            if (data.telemetry) renderTelemetry(data.telemetry);
+            if (data.logs) {
+                document.getElementById('log-output').textContent = data.logs.join('\n');
+            }
+            setEditorRunningUI(false);
+        })
+        .catch(err => {
+            document.getElementById('log-output').textContent = 'Stop error: ' + err.message;
+            setEditorRunningUI(false);
+        });
 }
 
 function clearBlocks() {
@@ -1099,14 +998,4 @@ function clearBlocks() {
         updateCodePreview();
         document.getElementById('log-output').textContent = 'Workspace cleared.';
     }
-}
-
-function escapeHtml(str) {
-    if (str === null || str === undefined) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
 }
