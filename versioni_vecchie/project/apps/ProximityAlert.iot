@@ -1,0 +1,126 @@
+{
+  "name": "ProximityAlert",
+  "filename": "ProximityAlert.iot",
+  "updated_at": "2026-11-23 13:55:59",
+  "blockly_state": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "controls_whileUntil",
+          "id": "/q2mQY3$KHZ{)$zuYZpO",
+          "x": 58,
+          "y": -40,
+          "fields": {
+            "MODE": "WHILE"
+          },
+          "inputs": {
+            "BOOL": {
+              "block": {
+                "type": "logic_compare",
+                "id": "%;.QU2W*/CXP:?pz~q4H",
+                "fields": {
+                  "OP": "EQ"
+                },
+                "inputs": {
+                  "A": {
+                    "block": {
+                      "type": "math_number",
+                      "id": ")$XC+CG=#jyVLhK`ClXC",
+                      "fields": {
+                        "NUM": 10
+                      }
+                    }
+                  },
+                  "B": {
+                    "block": {
+                      "type": "math_number",
+                      "id": "/a,Nq|g?[}Nq;afW/cY[",
+                      "fields": {
+                        "NUM": 10
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "DO": {
+              "block": {
+                "type": "controls_if",
+                "id": "?iVY(,;`?^D84f+dpwG:",
+                "extraState": {
+                  "hasElse": true
+                },
+                "inputs": {
+                  "IF0": {
+                    "block": {
+                      "type": "logic_compare",
+                      "id": "2{b$EiBZi:!kaJ*ZOWEc",
+                      "fields": {
+                        "OP": "GTE"
+                      },
+                      "inputs": {
+                        "A": {
+                          "block": {
+                            "type": "rpi_read_distance",
+                            "id": "u(p(~/U}|8MpB!/}xZWc"
+                          }
+                        },
+                        "B": {
+                          "block": {
+                            "type": "math_number",
+                            "id": "tx+rj?EZDOXBkr=~zv8;",
+                            "fields": {
+                              "NUM": 10
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "DO0": {
+                    "block": {
+                      "type": "rpi_set_red_led",
+                      "id": "6nRt0KswLn$Tl@GJm/%5",
+                      "fields": {
+                        "STATE": "0"
+                      },
+                      "next": {
+                        "block": {
+                          "type": "rpi_set_green_led",
+                          "id": "%2N44/j0pGR]gd~dMezi",
+                          "fields": {
+                            "STATE": "1"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "ELSE": {
+                    "block": {
+                      "type": "rpi_set_green_led",
+                      "id": "fGVCv1k$R~8QFau;L@nz",
+                      "fields": {
+                        "STATE": "0"
+                      },
+                      "next": {
+                        "block": {
+                          "type": "rpi_set_red_led",
+                          "id": "^]W-mN9,#nKzNDcg?#e+",
+                          "fields": {
+                            "STATE": "1"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "code": "while 10 == 10:\n  if RPi_FDF.Read_Distance() >= 10:\n    RPi_FDF.Set_Red_LED(0)\n    RPi_FDF.Set_Green_LED(1)\n  else:\n    RPi_FDF.Set_Green_LED(0)\n    RPi_FDF.Set_Red_LED(1)"
+}
