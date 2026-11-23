@@ -711,7 +711,7 @@ function fetchSavedApps() {
                 <tr data-file="${escapeHtml(app.filename)}">
                     <td><code>${escapeHtml(app.filename)}</code></td>
                     <td>
-                        <button class="btn-sm btn-primary" onclick="openAppEditor('${escapeHtml(app.filename)}')">Edit / Inspect</button>
+                        <button class="btn-sm btn-primary" onclick="openAppEditor('${escapeHtml(app.filename)}')">Edit</button>
                         <button class="btn-sm btn-success" onclick="activateApp('${escapeHtml(app.filename)}')">Activate</button>
                         <button class="btn-sm btn-danger" onclick="deleteApp('${escapeHtml(app.filename)}')">Delete</button>
                     </td>

@@ -1,0 +1,92 @@
+{
+  "name": "MyIoTApp_SetLeds",
+  "filename": "MyIoTApp_SetLeds.iot",
+  "updated_at": "2026-11-19 10:02:04",
+  "blockly_state": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "controls_whileUntil",
+          "id": "x@qD*2E:]xnwz~2=%jNj",
+          "x": 16,
+          "y": -44,
+          "fields": {
+            "MODE": "WHILE"
+          },
+          "inputs": {
+            "BOOL": {
+              "block": {
+                "type": "logic_boolean",
+                "id": "dYK$5r{(4R](mafu];}L",
+                "fields": {
+                  "BOOL": "TRUE"
+                }
+              }
+            },
+            "DO": {
+              "block": {
+                "type": "controls_if",
+                "id": "B?x{E!]Ogs$Enf|=7l0W",
+                "extraState": {
+                  "hasElse": true
+                },
+                "inputs": {
+                  "IF0": {
+                    "block": {
+                      "type": "logic_compare",
+                      "id": "COy[PIFYpi{^@pdw8lCL",
+                      "fields": {
+                        "OP": "GTE"
+                      },
+                      "inputs": {
+                        "A": {
+                          "block": {
+                            "type": "atlas_rpi_1_read_distance",
+                            "id": ";2;E]ZpxEBeQh_y?CKiO"
+                          }
+                        },
+                        "B": {
+                          "block": {
+                            "type": "math_number",
+                            "id": "X[3gULQ^%d%et$;,z/1=",
+                            "fields": {
+                              "NUM": 10
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "DO0": {
+                    "block": {
+                      "type": "atlas_rpi_1_set_leds",
+                      "id": "Usu/lJ_jtSyO*9KB{C[H",
+                      "fields": {
+                        "PARAM_0": 0,
+                        "PARAM_1": 1,
+                        "PARAM_2": 0
+                      }
+                    }
+                  },
+                  "ELSE": {
+                    "block": {
+                      "type": "atlas_rpi_1_set_leds",
+                      "id": "fs#Pof?.YA|/7]x)I231",
+                      "fields": {
+                        "PARAM_0": 1,
+                        "PARAM_1": 0,
+                        "PARAM_2": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "code": "while True:\n  if RPi_1.Read_Distance() >= 10:\n    RPi_1.Set_Leds(0, 1, 0)\n  else:\n    RPi_1.Set_Leds(1, 0, 0)"
+}

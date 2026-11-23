@@ -1,0 +1,47 @@
+{
+  "name": "MyIoTApp",
+  "filename": "MyIoTApp.iot",
+  "blockly_state": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "atlas_rpi_fdf_boot_diagnostics",
+          "id": "i|Y=w7*014gQ-]hJ^O?%",
+          "x": -264,
+          "y": -272,
+          "next": {
+            "block": {
+              "type": "controls_whileUntil",
+              "id": "#1Pr[de.y1sXZPlC*?C=",
+              "fields": {
+                "MODE": "WHILE"
+              },
+              "inputs": {
+                "BOOL": {
+                  "block": {
+                    "type": "logic_boolean",
+                    "id": "z??T*h=[{53j91/N`.`i",
+                    "fields": {
+                      "BOOL": "TRUE"
+                    }
+                  }
+                },
+                "DO": {
+                  "block": {
+                    "type": "atlas_rpi_fdf_set_green_led",
+                    "id": "]6^0dh*8P_/x+:k)Tnny",
+                    "fields": {
+                      "PARAM_0": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "code": "RPi_FDF.Boot_Diagnostics()\nwhile True:\n  RPi_FDF.Set_Green_LED(1)"
+}
