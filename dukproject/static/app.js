@@ -195,7 +195,7 @@ function fetchThings() {
             if (!tbody) return;
             const things = data.things || [];
             if (things.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#777; padding:16px;">Scanning Smart Space for Atlas Things...</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#777; padding:16px;">Scanning Smart Space for Atlas Things...</td></tr>';
                 return;
             }
             tbody.innerHTML = things.map(t => {
@@ -205,7 +205,6 @@ function fetchThings() {
                 const isOffline = t.status === 'offline';
                 const badgeClass = isOffline ? 'badge-offline' : 'badge-active';
                 const statusLabel = isOffline ? 'Offline' : 'Online';
-                const cycleInfo = t.observed_cycle ? ` (cycle ~${t.observed_cycle}s)` : '';
                 return `
                     <tr>
                         <td><b>${escapeHtml(t.thing_id)}</b></td>
@@ -213,7 +212,6 @@ function fetchThings() {
                         <td><code>${escapeHtml(t.ip || '--')}:${escapeHtml(t.port || '')}</code></td>
                         <td><span class="meta-badge">${escapeHtml(t.space || '--')}</span></td>
                         <td>${escapeHtml(entitiesStr)}</td>
-                        <td style="font-size:12px; color:#555;">${escapeHtml(t.last_seen_ago || '--')}${escapeHtml(cycleInfo)}</td>
                         <td><span class="badge ${badgeClass}">${statusLabel}</span></td>
                     </tr>
                 `;
