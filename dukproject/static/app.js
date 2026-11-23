@@ -665,7 +665,7 @@ function renderTelemetry(telemetry) {
                 <div class="telemetry-card-name">${escapeHtml(d.name || d.entity)}</div>
                 ${bodyHtml}
                 ${channelsHtml}
-                <div class="telemetry-card-meta">${escapeHtml(d.thing)} • ${escapeHtml(d.updated_at || '--')}</div>
+                <div class="telemetry-card-meta">${escapeHtml(d.thing)}</div>
             </div>
         `;
     }).join('');
