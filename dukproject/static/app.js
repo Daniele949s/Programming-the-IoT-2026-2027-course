@@ -661,7 +661,7 @@ function renderTelemetry(telemetry) {
 
         return `
             <div class="telemetry-card ${isSensor ? 'sensor' : 'actuator'}">
-                <div class="telemetry-card-type">${isSensor ? '📡 Sensor' : '⚙️ Actuator'} • ${statusText}</div>
+                <div class="telemetry-card-type">${isSensor ? 'Sensor' : 'Actuator'} • ${statusText}</div>
                 <div class="telemetry-card-name">${escapeHtml(d.name || d.entity)}</div>
                 ${bodyHtml}
                 ${channelsHtml}
@@ -703,15 +703,13 @@ function fetchSavedApps() {
             const apps = data.apps || [];
 
             if (apps.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#777; padding:16px;">No saved applications found in Atlas working directory. Click "Start New App" or "Upload App (.iot)".</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; color:#777; padding:16px;">No saved applications found in Atlas working directory. Click "Start New App" or "Upload App (.iot)".</td></tr>';
                 return;
             }
 
             tbody.innerHTML = apps.map(app => `
                 <tr data-file="${escapeHtml(app.filename)}">
-                    <td><strong>${escapeHtml(app.name)}</strong></td>
                     <td><code>${escapeHtml(app.filename)}</code></td>
-                    <td style="font-size:12px; color:#555;">${escapeHtml(app.updated_at)}</td>
                     <td>
                         <button class="btn-sm btn-primary" onclick="openAppEditor('${escapeHtml(app.filename)}')">Edit / Inspect</button>
                         <button class="btn-sm btn-success" onclick="activateApp('${escapeHtml(app.filename)}')">Activate</button>
@@ -836,7 +834,7 @@ function activateApp(filename) {
                 alert(`Activation error: ${data.error}`);
                 return;
             }
-            document.getElementById('log-output').textContent = `[Lifecycle] Activated application "${data.app.name}" (${filename}) at ${data.app.start_time}`;
+            document.getElementById('log-output').textContent = `[Lifecycle] Activated application "${data.app.name}" (${filename})`;
             fetchAppStatus();
         })
         .catch(err => alert(`Activation failed: ${err.message}`));
@@ -887,7 +885,7 @@ function fetchAppStatus() {
             const apps = data.running_apps || [];
 
             if (apps.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#777; padding: 10px;">No applications activated yet.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#777; padding: 10px;">No applications activated yet.</td></tr>';
                 return;
             }
 
@@ -902,7 +900,6 @@ function fetchAppStatus() {
                     <tr>
                         <td><strong>${escapeHtml(app.name)}</strong></td>
                         <td><code>${escapeHtml(app.filename)}</code></td>
-                        <td>${escapeHtml(app.start_time)}</td>
                         <td><span class="badge ${badgeClass}">${escapeHtml(app.status)}</span></td>
                         <td>${actionBtn}</td>
                     </tr>

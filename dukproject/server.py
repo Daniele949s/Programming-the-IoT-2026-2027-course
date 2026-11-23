@@ -664,25 +664,12 @@ def sanitize_iot_filename(filename):
 
 def get_saved_apps():
     """Scansiona la cartella APPS_DIR e restituisce le app .iot salvate."""
-    apps = []
     if not os.path.exists(APPS_DIR):
-        return apps
-    for fname in os.listdir(APPS_DIR):
-        if not fname.endswith(".iot"):
-            continue
-        fpath = os.path.join(APPS_DIR, fname)
-        fallback_ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath)))
-        try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            apps.append({
-                "filename": fname,
-                "name": data.get("name", fname[:-4]),
-                "updated_at": data.get("updated_at", fallback_ts),
-            })
-        except Exception:
-            apps.append({"filename": fname, "name": fname[:-4], "updated_at": fallback_ts})
-    return sorted(apps, key=lambda x: x["name"].lower())
+        return []
+    return sorted(
+        [{"filename": f} for f in os.listdir(APPS_DIR) if f.endswith(".iot")],
+        key=lambda x: x["filename"].lower(),
+    )
 
 
 def save_app_file(data):
@@ -692,7 +679,6 @@ def save_app_file(data):
     payload = {
         "name": app_name,
         "filename": filename,
-        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "blockly_state": data.get("blockly_state", {}),
         "code": data.get("code", ""),
     }
@@ -701,7 +687,7 @@ def save_app_file(data):
         json.dump(payload, f, indent=2)
 
     print(f"[App Manager] App salvata in: {fpath}")
-    return {"status": "saved", "filename": filename, "name": app_name, "updated_at": payload["updated_at"]}
+    return {"status": "saved", "filename": filename, "name": app_name}
 
 
 def activate_app(filename):
@@ -721,12 +707,10 @@ def activate_app(filename):
         stop_app(filename)
 
     stop_event = threading.Event()
-    start_time_str = time.strftime("%H:%M:%S")
     logs = []
     entry = {
         "filename": filename,
         "name": app_name,
-        "start_time": start_time_str,
         "status": "active",
         "stop_event": stop_event,
     }
@@ -748,10 +732,10 @@ def activate_app(filename):
     th = threading.Thread(target=run_thread, daemon=True)
     entry["thread"] = th
     th.start()
-    print(f"[App Lifecycle] {app_name} attivata alle {start_time_str} -> active")
+    print(f"[App Lifecycle] {app_name} attivata -> active")
     return {
         "status": "activated",
-        "app": {"filename": filename, "name": app_name, "start_time": start_time_str, "status": "active"},
+        "app": {"filename": filename, "name": app_name, "status": "active"},
     }
 
 
@@ -795,7 +779,6 @@ def get_app_statuses():
         {
             "filename": v["filename"],
             "name": v["name"],
-            "start_time": v["start_time"],
             "status": v["status"],
         }
         for v in ACTIVE_APPS.values()
