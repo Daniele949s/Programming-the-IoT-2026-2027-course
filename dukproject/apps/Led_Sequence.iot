@@ -1,0 +1,80 @@
+{
+  "name": "lleds",
+  "filename": "lleds.iot",
+  "updated_at": "2026-11-19 10:48:01",
+  "blockly_state": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "controls_repeat_ext",
+          "id": "/7(rNsObmzHfeio`;9bb",
+          "x": 164,
+          "y": 132,
+          "inputs": {
+            "TIMES": {
+              "block": {
+                "type": "math_number",
+                "id": "Ti;Ixfu;uq5})?7}?=:m",
+                "fields": {
+                  "NUM": 10
+                }
+              }
+            },
+            "DO": {
+              "block": {
+                "type": "atlas_rpi_fdf_set_leds",
+                "id": "BjcmD`8B/`pE,%F:V;)J",
+                "fields": {
+                  "PARAM_0": 1,
+                  "PARAM_1": 0,
+                  "PARAM_2": 0
+                },
+                "next": {
+                  "block": {
+                    "type": "atlas_rpi_fdf_set_leds",
+                    "id": "[6qfXl;a4J(`L}W]e+UT",
+                    "fields": {
+                      "PARAM_0": 0,
+                      "PARAM_1": 0,
+                      "PARAM_2": 1
+                    },
+                    "next": {
+                      "block": {
+                        "type": "atlas_rpi_fdf_set_leds",
+                        "id": "p;XqJm?|vjQ6o||%/cVc",
+                        "fields": {
+                          "PARAM_0": 0,
+                          "PARAM_1": 1,
+                          "PARAM_2": 1
+                        },
+                        "next": {
+                          "block": {
+                            "type": "atlas_rpi_fdf_set_leds",
+                            "id": "T]9b4Z#3qrbb_oJqWWVP",
+                            "fields": {
+                              "PARAM_0": 0,
+                              "PARAM_1": 0,
+                              "PARAM_2": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "next": {
+            "block": {
+              "type": "atlas_rpi_fdf_turn_off_leds",
+              "id": "b0[tOrIC;`G57%J9mhcM"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "code": "for count in range(10):\n  RPi_FDF.Set_Leds(1, 0, 0)\n  RPi_FDF.Set_Leds(0, 0, 1)\n  RPi_FDF.Set_Leds(0, 1, 1)\n  RPi_FDF.Set_Leds(0, 0, 1)\nRPi_FDF.Turn_Off_LEDs()"
+}
