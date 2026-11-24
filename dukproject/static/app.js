@@ -1,6 +1,3 @@
-// -------------------------------------------------------------
-// 1. STATO GLOBALE & COSTANTI
-// -------------------------------------------------------------
 let workspace = null;
 let editorPollTimer = null;
 let lastBlocksSig = "";
@@ -39,9 +36,6 @@ const STATIC_TOOLBOX_CATEGORIES = [
     }
 ];
 
-// -------------------------------------------------------------
-// 2. UTILITY CONDIVISE
-// -------------------------------------------------------------
 function getPyGenerator() {
     if (window.python && window.python.pythonGenerator) return window.python.pythonGenerator;
     if (window.Blockly && window.Blockly.Python) return window.Blockly.Python;
