@@ -401,7 +401,7 @@
 					<Name>Set_Leds</Name>
 					<AppCategory>Lighting</AppCategory>
 					<Type>Action</Type>
-					<Keywords></Keywords>
+					<Keywords>options=0|1</Keywords>
 					<Description>Sets Red, Green and Yellow LEDs simultaneously</Description>
 					<Contextual_Constraints>
 						<Time_Window>30seconds</Time_Window>

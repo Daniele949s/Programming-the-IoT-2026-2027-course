@@ -13,21 +13,20 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-# -------------------------------------------------------------
-# 1. CONFIGURAZIONE E COSTANTI
-# -------------------------------------------------------------
+# configuration and constants declaration 
+
 PORT = next((int(arg) for arg in sys.argv[1:] if arg.isdigit()), 5001)
 ATLAS_PORT = 6668
 MULTICAST_GROUP = "232.1.1.1"
 MULTICAST_PORT = 1235
 
-# Directory fisse di lavoro (Requirement 4) e file statici
+# Fixed working dir used to save/upload/delete applications
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 APPS_DIR = os.path.join(BASE_DIR, "apps")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 os.makedirs(APPS_DIR, exist_ok=True)
 
-# Heartbeat & TTL adattivi per Thing (sovrascrivibili via env per test)
+# Heartbeat & adaptive TTL 
 HEARTBEAT_INTERVAL = float(os.environ.get("ATLAS_HEARTBEAT_INTERVAL", 3.0))
 ENV_THING_OFFLINE_SEC = float(os.environ["ATLAS_THING_OFFLINE_SEC"]) if "ATLAS_THING_OFFLINE_SEC" in os.environ else None
 ENV_THING_TTL = float(os.environ["ATLAS_THING_TTL"]) if "ATLAS_THING_TTL" in os.environ else None
@@ -44,15 +43,13 @@ _TYPE_ALIASES = {
     "void": "void",
 }
 
-# -------------------------------------------------------------
-# 2. STATO RUNTIME GLOBALE & LOCK
-# -------------------------------------------------------------
-DISCOVERED_THINGS = {}        # thing_id -> metadati Thing, IP, entità, ciclo osservato
-REGISTERED_SERVICES = []      # lista servizi scoperti dai tweet Atlas
-DISCOVERED_RELATIONSHIPS = [] # lista relazioni scoperte dai tweet Atlas
-DEVICE_STATUS = {}            # "Thing.Entity" -> stato aggregato per Device & Status
+# global state, lock and variables
+DISCOVERED_THINGS = {}        # thing_id -> metadata Thing, IP, entity, observed time
+REGISTERED_SERVICES = []      # list of discovered services through tweet listening
+DISCOVERED_RELATIONSHIPS = [] # list of discovered relationships
+DEVICE_STATUS = {}            # "Thing.Entity" -> Device & Status
 
-ACTIVE_APPS = {}              # filename -> stato esecuzione app attivate (Status Panel)
+ACTIVE_APPS = {}              
 EDITOR_RUN = {"thread": None, "stop_event": None, "status": "idle", "logs": []}
 
 STATE_LOCK = threading.RLock()
@@ -60,7 +57,7 @@ EXEC_LOCK = threading.Lock()
 
 
 def get_all_local_ips():
-    """Restituisce tutti gli indirizzi IPv4 locali non-loopback (Windows + Linux/WSL)."""
+    """Returns all local non-loopback IPv4 addresses"""
     ips = set()
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
@@ -81,7 +78,7 @@ def get_all_local_ips():
 
 
 def get_local_ip():
-    """Recupera l'IP locale della macchina Edge sulla rete LAN/Smart Space."""
+    """Returns local IP of the edge within the Smart Space/LAN"""
     with STATE_LOCK:
         thing_targets = [
             (t["ip"], int(t.get("port") or ATLAS_PORT))
@@ -101,17 +98,15 @@ def get_local_ip():
     return all_ips[0] if all_ips else "127.0.0.1"
 
 
-# -------------------------------------------------------------
-# 4. METADATI DDL & STATO DEVICE ("Device & Status")
-# -------------------------------------------------------------
+
 def sanitize_py_ident(raw):
-    """Normalizza una stringa in identificatore Python valido."""
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", str(raw or ""))
     return ("_" + cleaned) if (not cleaned or cleaned[0].isdigit()) else cleaned
 
 
 def _parse_keywords(raw_kw):
-    """Estrae metadati strutturati key=value da <Keywords> senza alcuna euristica."""
+    """Extracts metadata from "keywords" field; 
+    used to extract channels (colors) and the unit declared in the DDL """
     text = ",".join(str(x) for x in raw_kw) if isinstance(raw_kw, list) else str(raw_kw or "")
     meta = {"unit": "", "channel": "", "role": "", "label": "", "options": []}
     for k, v in re.findall(r"([A-Za-z0-9_-]+)\s*=\s*([^,;\s]+)", text):
@@ -134,7 +129,7 @@ def _parse_keywords(raw_kw):
 
 
 def _is_truthy(val):
-    """Valuta se un valore di canale binario rappresenta stato attivo (ON / >0)."""
+    """Evaluates wether a binary state is True."""
     if isinstance(val, bool):
         return val
     if isinstance(val, (int, float)):
@@ -149,7 +144,7 @@ def _is_truthy(val):
 
 
 def _is_binary_channel(val, cmeta):
-    """Determina dai metadati DDL se un canale attuatore è binario (0/1 o bool)."""
+    """Evaluates wether an actuator channel is binary"""
     if cmeta.get("unit"):
         return False
     opts = cmeta.get("options") or []
@@ -161,7 +156,7 @@ def _is_binary_channel(val, cmeta):
 
 
 def _format_actuator_state(dev):
-    """Calcola etichetta e valore riepilogativo della card attuatore dai suoi canali."""
+    """Gets values to keep the actuator badge in the dashboard updated"""
     channels = dev.get("channels", {})
     cmeta = dev.get("channel_meta", {})
     if not channels:
@@ -188,7 +183,7 @@ def _format_actuator_state(dev):
 
 
 def _reset_device_channels_locked(dev, fallback_value="Ready"):
-    """Azzera i canali binari (a 0) e rimuove i non-binari di un device attuatore."""
+    """Resets actuator state"""
     cmeta = dev.get("channel_meta", {})
     for ch in list(dev.get("channels", {}).keys()):
         if _is_binary_channel(dev["channels"][ch], cmeta.get(ch, {})):
@@ -203,7 +198,7 @@ def _reset_device_channels_locked(dev, fallback_value="Ready"):
 
 
 def _resolve_entity_name(thing_id, entity_id):
-    """Risolve il nome leggibile dell'Entity dai tweet Identity_Entity del Thing."""
+    """Retrives name of the Thing form the list of DISCOVERED_THINGS"""
     for ent in DISCOVERED_THINGS.get(thing_id, {}).get("entities", []):
         if ent.get("id") == entity_id and ent.get("name"):
             return ent["name"]
@@ -211,7 +206,7 @@ def _resolve_entity_name(thing_id, entity_id):
 
 
 def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
-    """Crea o aggiorna la voce fisica Thing.Entity in DEVICE_STATUS."""
+    """Creates or updates the device status entry"""
     key = f"{thing_id}.{entity_id}"
     friendly_name = _resolve_entity_name(thing_id, entity_id)
     is_sensor = bool(svc_meta and svc_meta.get("type") == "Sensor")
@@ -247,7 +242,6 @@ def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
             if unit:
                 existing["unit"] = unit
 
-    # Pre-registra canali binari dichiarati nel DDL (channel=... / bool / options=0|1)
     if svc_meta and not is_sensor:
         opts = svc_meta.get("options") or []
         ptypes = svc_meta.get("param_types") or []
@@ -270,7 +264,7 @@ def _ensure_device_entry(thing_id, entity_id, svc_meta=None):
 
 
 def _update_device_after_call(thing_id, entity_id, service_name, svc_meta, inputs, parsed_val):
-    """Aggiorna lo stato del device fisico dopo l'invocazione di un servizio Atlas."""
+    """Updates device state after an Atlas call"""
     if not svc_meta:
         return
     is_sensor = svc_meta.get("type") == "Sensor"
@@ -329,7 +323,7 @@ def _update_device_after_call(thing_id, entity_id, service_name, svc_meta, input
 
 
 def get_telemetry_snapshot():
-    """Restituisce una copia thread-safe ordinata dello stato di tutti i device fisici."""
+    """Returns a thread-safe snapshot of the state of all the devices discovered, ready to be sent to the edge"""
     with STATE_LOCK:
         devices = sorted(DEVICE_STATUS.values(), key=lambda d: (d.get("thing", ""), d.get("name", "").lower()))
         return {
@@ -345,11 +339,9 @@ def get_telemetry_snapshot():
         }
 
 
-# -------------------------------------------------------------
-# 5. CHIAMATA TCP AD ATLAS MIDDLEWARE
-# -------------------------------------------------------------
 def call_atlas(service_name, inputs=None, thing_id=None):
-    """Invia un tweet 'Service call' via TCP unicast ad Atlas e aggiorna lo stato device."""
+    """This is the function used to activate a service/method.
+    It sends a TCP tweet too Atlas giving all the needed informations to execute the command"""
     if not thing_id:
         return {"error": "Thing ID mancante", "status": "unavailable"}
 
@@ -381,6 +373,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
     args_repr = ",".join(str(x) for x in inputs)
     service_inputs_str = f"({args_repr})"
 
+    # creates the dict containing all the informations needed by Atlas
     tweet = {
         "Tweet Type": "Service call",
         "Thing ID": thing_id,
@@ -437,6 +430,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
                     except ValueError:
                         parsed_val = raw_data
 
+            # after sending the tweet receives an answer containing a feedback or the new state of the device
             _update_device_after_call(thing_id, entity_id, service_name, found_service, inputs, parsed_val)
             return {"status": "ok", "value": parsed_val} if parsed_val is not None else {"status": "ok"}
 
@@ -452,15 +446,12 @@ def call_atlas(service_name, inputs=None, thing_id=None):
         return {"error": err_str}
 
 
-# -------------------------------------------------------------
-# 6. SANDBOX INTERROMPIBILE & ESECUZIONE LIVE DALL'EDITOR
-# -------------------------------------------------------------
 class _AppStopped(Exception):
-    """Segnale interno per interrompere istantaneamente l'esecuzione allo STOP."""
+    """Internal signal to stop the thread"""
 
 
 class _SafeTime:
-    """Wrapper per time con sleep interrompibile tramite threading.Event."""
+    """time wrapper"""
 
     def __init__(self, stop_event):
         self._stop_event = stop_event
@@ -474,7 +465,6 @@ class _SafeTime:
 
 
 class _LoopStopTransformer(ast.NodeTransformer):
-    """Inietta il controllo is_stopped() in tutti i cicli While/For generati da Blockly."""
 
     def _stop_check(self):
         return ast.Call(func=ast.Name(id="is_stopped", ctx=ast.Load()), args=[], keywords=[])
@@ -495,7 +485,7 @@ class _LoopStopTransformer(ast.NodeTransformer):
 
 
 def compile_interruptible(code):
-    """Compila il codice Python strumentando i cicli per l'arresto deterministico."""
+    """Executes the previous functions and injects the stop functions into all the cycles"""
     tree = _LoopStopTransformer().visit(ast.parse(code, filename="<iot_app>", mode="exec"))
     ast.fix_missing_locations(tree)
     return compile(tree, "<iot_app>", "exec")
@@ -508,7 +498,8 @@ def _append_log(logs, msg):
 
 
 class ThingProxy:
-    """Intercetta a runtime le chiamate Thing.Service(...) generate da Blockly."""
+    """Intercepts runtime Thing.service() calls. It is used like a fake Java object sso we are able to call services on a device even without 
+    having a different instance for each of them"""
 
     def __init__(self, thing_id, logs, stop_event=None):
         self._thing_id = thing_id
@@ -543,7 +534,7 @@ class ThingProxy:
 
 
 def _run_sandboxed_code(code, stop_event, logs):
-    """Esegue in sandbox sicura e interrompibile il codice Python generato da Blockly."""
+    """Executes the Blockly generated code in a sandbox"""
     safe_time = _SafeTime(stop_event)
 
     with STATE_LOCK:
@@ -551,6 +542,7 @@ def _run_sandboxed_code(code, stop_event, logs):
 
     proxies = {}
     for tid in online_tids:
+        # creates a proxy which will manage the calls on the device
         proxy = ThingProxy(tid, logs, stop_event)
         proxies[tid] = proxy
         proxies[sanitize_py_ident(tid)] = proxy
@@ -576,7 +568,7 @@ def _run_sandboxed_code(code, stop_event, logs):
 
 
 def cleanup_discovered_actuators():
-    """Esegue i servizi marcati role=reset nel DDL sulle Entity attive e azzera la UI."""
+    """Executes the services marked as reset, target is to reset the state of the actuators"""
     with EXEC_LOCK:
         with STATE_LOCK:
             services_snap = [dict(s) for s in REGISTERED_SERVICES]
@@ -601,7 +593,7 @@ def cleanup_discovered_actuators():
 
 
 def stop_editor_execution():
-    """Arresta l'esecuzione live avviata dal bottone Run dell'Editor e resetta gli attuatori."""
+    """Stops the executions started from the Run button  in the editor"""
     th = EDITOR_RUN.get("thread")
     ev = EDITOR_RUN.get("stop_event")
     was_active = EDITOR_RUN["status"] == "running"
@@ -621,7 +613,7 @@ def stop_editor_execution():
 
 
 def execute_app_code(code):
-    """Avvia in background interrompibile il codice Python dell'Editor."""
+    """Executes code in background"""
     stop_editor_execution()
 
     stop_event = threading.Event()
@@ -650,12 +642,8 @@ def execute_app_code(code):
         "logs": list(logs),
     }
 
-
-# -------------------------------------------------------------
-# 7. APP MANAGER (Requirement 4: SAVE, UPLOAD, ACTIVATE, STOP, DELETE)
-# -------------------------------------------------------------
 def sanitize_iot_filename(filename):
-    """Garantisce un nome file sicuro con estensione obbligatoria .iot."""
+    """Makes sure the filename ends with .iot."""
     filename = (filename or "").strip()
     if not filename.endswith(".iot"):
         filename += ".iot"
@@ -663,7 +651,7 @@ def sanitize_iot_filename(filename):
 
 
 def get_saved_apps():
-    """Scansiona la cartella APPS_DIR e restituisce le app .iot salvate."""
+    """Scans the working dir and returns a list of the valid .iot files."""
     if not os.path.exists(APPS_DIR):
         return []
     return sorted(
@@ -673,7 +661,7 @@ def get_saved_apps():
 
 
 def save_app_file(data):
-    """Salva (o aggiorna) un'applicazione .iot nella working directory Atlas."""
+    """Saves or updates an app in the Atlas working directory ."""
     filename = sanitize_iot_filename(data.get("filename") or data.get("name") or "new_app")
     app_name = data.get("name") or filename[:-4]
     payload = {
@@ -691,7 +679,7 @@ def save_app_file(data):
 
 
 def activate_app(filename):
-    """Avvia un'app salvata in background e ne registra il ciclo di vita nello Status Panel."""
+    """Starts an App and its life cycle"""
     filename = sanitize_iot_filename(filename)
     fpath = os.path.join(APPS_DIR, filename)
     if not os.path.exists(fpath):
@@ -721,7 +709,7 @@ def activate_app(filename):
             _run_sandboxed_code(code, stop_event, logs)
             if not stop_event.is_set():
                 entry["status"] = "completed"
-                print(f"[App Lifecycle] {app_name} terminata spontaneamente -> Completed")
+                print(f"[App Lifecycle] {app_name} stops spontaneously -> Completed")
         except _AppStopped:
             entry["status"] = "stopped"
         except Exception as e:
@@ -740,7 +728,7 @@ def activate_app(filename):
 
 
 def stop_app(filename):
-    """Arresta un'app attiva nello Status Panel ed esegue il cleanup degli attuatori."""
+    """Stops an active app"""
     filename = sanitize_iot_filename(filename) if filename else ""
     entry = ACTIVE_APPS.get(filename)
     if not entry:
@@ -761,7 +749,7 @@ def stop_app(filename):
 
 
 def delete_app(filename):
-    """Arresta e rimuove un'app sia dallo Status Panel che dal disco."""
+    """Stops and removes a App from the filesystem and from the dashboard view"""
     filename = sanitize_iot_filename(filename) if filename else ""
     stop_app(filename)
     ACTIVE_APPS.pop(filename, None)
@@ -774,7 +762,7 @@ def delete_app(filename):
 
 
 def get_app_statuses():
-    """Restituisce l'elenco delle app per lo Status Panel."""
+    """Returns all Apps status"""
     return [
         {
             "filename": v["filename"],
@@ -785,11 +773,8 @@ def get_app_statuses():
     ]
 
 
-# -------------------------------------------------------------
-# 8. DISCOVERY, MULTICAST LISTENER & HEARTBEAT ADATTIVO
-# -------------------------------------------------------------
 def _parse_typed_pairs(segment):
-    """Parsa segmenti API Atlas del tipo '\"red\",int,NULL|\"green\",int,NULL' in coppie (nome, tipo)."""
+    """Parses API Atlas arguments and creates services tuples (name, type)"""
     cleaned = [p.strip().strip("*").strip('"').strip("'") for p in re.split(r"[|,]", segment)]
     tokens = [p for p in cleaned if p and p.upper() != "NULL"]
     pairs = []
@@ -810,7 +795,7 @@ def _parse_typed_pairs(segment):
 
 
 def _parse_service_signature(tweet, kw_meta):
-    """Estrae firma e classificazione (Sensor vs Actuator) strettamente dal tweet Atlas."""
+    """Extracts signature and type from Atlas tweet"""
     api_str = str(tweet.get("API") or "")
     in_pairs, out_pairs = [], []
 
@@ -862,7 +847,7 @@ def _parse_service_signature(tweet, kw_meta):
 
 
 def _prune_orphan_devices(thing_id=None):
-    """Elimina da DEVICE_STATUS i device senza più servizi registrati."""
+    """Deletes from the dict devices with no services left"""
     active_keys = {f"{s['thing']}.{s['entity']}" for s in REGISTERED_SERVICES}
     for key in list(DEVICE_STATUS.keys()):
         if thing_id and DEVICE_STATUS[key].get("thing") != thing_id:
@@ -872,7 +857,7 @@ def _prune_orphan_devices(thing_id=None):
 
 
 def _remove_thing_locked(thing_id):
-    """Rimuove un Thing e tutti i suoi servizi, relazioni e device associati."""
+    """Remove a thing and all of his services and relationships"""
     DISCOVERED_THINGS.pop(thing_id, None)
     REGISTERED_SERVICES[:] = [s for s in REGISTERED_SERVICES if s.get("thing") != thing_id]
     DISCOVERED_RELATIONSHIPS[:] = [
@@ -887,7 +872,7 @@ def _upsert_service_locked(
     thing_id, svc_name, svc_entity, svc_type, num_inputs, params, param_types,
     out_type, output_label, kw_meta, app_cat, desc, atlas_type, now
 ):
-    """Inserisce o aggiorna un servizio in REGISTERED_SERVICES e sincronizza DEVICE_STATUS."""
+    """Adds or updates a service in REGISTERED_SERVICES and syncs DEVICE_STATUS."""
     existing = next((s for s in REGISTERED_SERVICES if s["name"] == svc_name and s["thing"] == thing_id), None)
     fields = {
         "name": svc_name,
@@ -920,7 +905,7 @@ def _upsert_service_locked(
 
 
 def _register_service_dict_locked(thing_id, s, now):
-    """Registra un servizio fornito in formato dizionario (usato da Heartbeat e /api/register)."""
+    """Registers a service"""
     sname = s.get("name") or s.get("Service Name")
     if not thing_id or not sname:
         return None
@@ -942,7 +927,7 @@ def _register_service_dict_locked(thing_id, s, now):
 
 
 def _prune_missed_in_cycle_locked(items, thing_id, seen_names, label):
-    """Rimuove elementi (servizi o relazioni) di un Thing assenti per 2 cicli consecutivi."""
+    """Removes Thing elements such as services and relationships if not discovered for two consecutive cycles """
     removed = []
     for item in items:
         if item.get("thing") == thing_id:
@@ -959,7 +944,7 @@ def _prune_missed_in_cycle_locked(items, thing_id, seen_names, label):
 
 
 def process_tweet(tweet, source_ip=None):
-    """Elabora un tweet JSON Atlas gestendo discovery, modifiche, relazioni e cicli heartbeat."""
+    """Elaborates Atlas tweets managing discovery, disconnection, registrations"""
     tweet_type = tweet.get("Tweet Type") or tweet.get("tweet_type") or tweet.get("Type") or ""
     thing_id = tweet.get("Thing ID") or tweet.get("Thing_ATID") or tweet.get("thing_id")
     if not thing_id:
@@ -969,7 +954,7 @@ def process_tweet(tweet, source_ip=None):
     with STATE_LOCK:
         if any(k in tweet_type for k in ("Bye", "Unregister", "Offline")):
             _remove_thing_locked(thing_id)
-            print(f"[Heartbeat] Thing {thing_id} disconnesso -> rimosso")
+            print(f"[Heartbeat] Thing {thing_id} disconnected -> removed")
             return
 
         raw_ip = str(tweet.get("IP") or "").strip()
@@ -1105,7 +1090,7 @@ def process_tweet(tweet, source_ip=None):
 
 
 def _get_thing_ttls(info):
-    """Calcola le soglie adattive (offline, rimozione Thing, scadenza servizi/relazioni)."""
+    """Calculates adaptive thresholds for offline and deleting services and things"""
     cycle = info.get("observed_cycle_sec")
     offline_sec = ENV_THING_OFFLINE_SEC if ENV_THING_OFFLINE_SEC is not None else (
         max(4.0, min(180.0, cycle * 1.6)) if cycle else DEFAULT_THING_OFFLINE_SEC
@@ -1120,7 +1105,9 @@ def _get_thing_ttls(info):
 
 
 def start_heartbeat_monitor():
-    """Thread periodico che controlla la vitalità adattiva di Thing, servizi e relazioni."""
+    """Thread which periodically controls wether the services and devices are still alive 
+    If a service isn't discovered for too long it becomes offline and then gets removed
+    The same is for the devices. This is obtained calculating the elapsed time between two tweets"""
     def monitor():
         while True:
             time.sleep(HEARTBEAT_INTERVAL)
@@ -1161,7 +1148,7 @@ def start_heartbeat_monitor():
 
 
 def parse_atlas_json(raw):
-    """Parsa un tweet JSON Atlas gestendo eventuali virgolette non escaped nel campo API."""
+    """Parses and fixes bad-formatted Atlas tweets"""
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
@@ -1171,7 +1158,7 @@ def parse_atlas_json(raw):
 
 
 def start_multicast_listener():
-    """Thread UDP che ascolta i tweet multicast Atlas su MULTICAST_GROUP:MULTICAST_PORT."""
+    """UDP deamon thread listening Atlas tweets"""
     def listen():
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
@@ -1193,7 +1180,7 @@ def start_multicast_listener():
                 except Exception:
                     pass
 
-            print(f"[Tweet Listener] In ascolto sui tweet Atlas ({MULTICAST_GROUP}:{MULTICAST_PORT}) su interfacce: {joined_ifaces}")
+            print(f"[Tweet Listener] Listening on ({MULTICAST_GROUP}:{MULTICAST_PORT}) ; interfaces: {joined_ifaces}")
 
             while True:
                 data, addr = sock.recvfrom(8192)
@@ -1211,7 +1198,7 @@ def start_multicast_listener():
 
 
 def get_things_snapshot():
-    """Restituisce lo snapshot ordinato dei Thing scoperti nello Smart Space."""
+    """Returns updated discovered things in the Smart Space."""
     now = time.time()
     with STATE_LOCK:
         return [
@@ -1231,7 +1218,7 @@ def get_things_snapshot():
 
 
 def get_services_snapshot():
-    """Restituisce i servizi scoperti in ordine alfabetico per Thing e nome (Requirement 2)."""
+    """Returns updated discovered services in alphabetic order"""
     with STATE_LOCK:
         return sorted(
             [
@@ -1260,7 +1247,7 @@ def get_services_snapshot():
 
 
 def get_relationships_snapshot():
-    """Restituisce le relazioni scoperte arricchite con la disponibilità live di device e servizi."""
+    """Returns the updated relationships state"""
     with STATE_LOCK:
         svc_index = {(s["thing"], s["name"]) for s in REGISTERED_SERVICES}
         rels = []
@@ -1289,11 +1276,8 @@ def get_relationships_snapshot():
         return rels
 
 
-# -------------------------------------------------------------
-# 9. HTTP SERVER & API REST
-# -------------------------------------------------------------
 class EdgeHandler(SimpleHTTPRequestHandler):
-    """Serve i file statici dell'IDE web e gli endpoint REST /api/*."""
+    """Serves the endpoints and the static files"""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=STATIC_DIR, **kwargs)
@@ -1394,23 +1378,25 @@ class EdgeHandler(SimpleHTTPRequestHandler):
 
 
 def open_dashboard():
-    """Apre automaticamente il browser sulla dashboard web dell'IDE."""
+    """Automatically opens the browser tab in the dashboard"""
     url = f"http://localhost:{PORT}"
-    print(f"[Browser] Apertura automatica della dashboard su {url}...")
+    print(f"[Browser] Dashboard available at {url}...")
     webbrowser.open_new(url)
 
 
 if __name__ == "__main__":
+
     start_multicast_listener()
     start_heartbeat_monitor()
 
+    # creates the HTTP server which will be the one used to send tweets to the Atlas device
     server = ThreadingHTTPServer(("0.0.0.0", PORT), EdgeHandler)
     print("=" * 60)
-    print(f"Atlas IoT Edge Server avviato su http://localhost:{PORT}")
-    print(f"IP locale nodo Edge: {get_local_ip()}")
+    print(f"Atlas IoT Edge Server started in http://localhost:{PORT}")
+    print(f"Edge node IP: {get_local_ip()}")
     print(f"Atlas Working Dir:   {APPS_DIR}")
     print("=" * 60)
-    print(f"[App Manager] Trovate {len(get_saved_apps())} app salvate in working directory.")
+    print(f"[App Manager] Found {len(get_saved_apps())} saved apps in the working directory.")
 
     if os.environ.get("ATLAS_NO_BROWSER") != "1":
         threading.Timer(1.0, open_dashboard).start()
@@ -1418,4 +1404,4 @@ if __name__ == "__main__":
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nEdge server interrotto.")
+        print("\nEdge server interrupted.")

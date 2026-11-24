@@ -36,6 +36,7 @@ const STATIC_TOOLBOX_CATEGORIES = [
     }
 ];
 
+// Utilities used to simplify the code and avoid repeating code parts.
 function getPyGenerator() {
     if (window.python && window.python.pythonGenerator) return window.python.pythonGenerator;
     if (window.Blockly && window.Blockly.Python) return window.Blockly.Python;
@@ -50,6 +51,7 @@ function postJson(url, body = {}) {
     }).then(res => res.json());
 }
 
+// avoid XSS attempts
 function escapeHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)
@@ -66,6 +68,7 @@ function sanitizePyIdent(raw) {
     return clean;
 }
 
+// Creates Block service type for the .iot file concatentaing "atlas" , name of the Thing and the service name.
 function getServiceBlockType(s) {
     return `atlas_${sanitizePyIdent(s.thing)}_${sanitizePyIdent(s.name)}`.toLowerCase();
 }
@@ -85,9 +88,8 @@ function _isBinaryOptions(options) {
         options.every(o => ['0', '1', 'true', 'false'].includes(String(o.value).toLowerCase()));
 }
 
-// -------------------------------------------------------------
-// 3. INIZIALIZZAZIONE & NAVIGAZIONE TAB
-// -------------------------------------------------------------
+// Tab init and navigation
+
 window.addEventListener('load', () => {
     initTabs();
     initBlockly();
@@ -95,14 +97,15 @@ window.addEventListener('load', () => {
     fetchSavedApps();
     fetchAppStatus();
 
-    // Polling periodico per heartbeat, servizi, relazioni, device status e stato app
+    // Sets interval for polling of some services
     setInterval(fetchServices, 2500);
     setInterval(fetchRelationships, 2500);
     setInterval(() => { fetchThings(); fetchMeta(); }, 3000);
     setInterval(fetchTelemetry, 1500);
     setInterval(fetchAppStatus, 1500);
 
-    // Controlli App Manager
+    //links all buttons to theirs listeners
+
     document.getElementById('btn-start-new-app').addEventListener('click', startNewApp);
     document.getElementById('btn-trigger-upload').addEventListener('click', () => {
         document.getElementById('app-file-input').click();
@@ -110,13 +113,11 @@ window.addEventListener('load', () => {
     document.getElementById('app-file-input').addEventListener('change', handleAppFileUpload);
     document.getElementById('btn-back-to-apps').addEventListener('click', showManagerView);
 
-    // Pulsanti Scan / Refresh
     const btnScanThings = document.getElementById('btn-scan-things');
     if (btnScanThings) btnScanThings.addEventListener('click', triggerScan);
     const btnScanServices = document.getElementById('btn-scan-services');
     if (btnScanServices) btnScanServices.addEventListener('click', triggerScan);
 
-    // Controlli Editor
     document.getElementById('btn-save-app').addEventListener('click', () => saveApp(false));
     document.getElementById('btn-finalize-app').addEventListener('click', () => saveApp(true));
     document.getElementById('btn-run').addEventListener('click', runCode);
@@ -162,9 +163,8 @@ function triggerScan() {
     fetchTelemetry();
 }
 
-// -------------------------------------------------------------
-// 4. DISCOVERY SMART SPACE (Meta, Things, Services, Relationships)
-// -------------------------------------------------------------
+// Discovery functions
+
 function fetchMeta() {
     fetch('/api/meta')
         .then(res => res.json())
@@ -348,7 +348,7 @@ function _buildFieldDef(i, ptype, options, prefix = 'PARAM') {
     if (pt === 'bool' || pt === 'boolean') {
         return { "type": "field_dropdown", "name": name, "options": [["0", "0"], ["1", "1"]] };
     }
-    if (Array.isArray(options) && options.length > 0 && !_isBinaryOptions(options)) {
+    if (Array.isArray(options) && options.length > 0) {
         return {
             "type": "field_dropdown",
             "name": name,
@@ -391,6 +391,7 @@ function _buildCompareValueField(retType) {
     return { "type": "field_number", "name": "REL_VAL", "value": 0 };
 }
 
+// extracts values from the Block and creates the pyhton expression
 function _readCallArgs(block, s, prefix = 'PARAM') {
     const numInputs = s.inputs !== undefined ? s.inputs : (s.num_inputs || 0);
     const paramTypes = Array.isArray(s.param_types) ? s.param_types : [];
@@ -422,6 +423,7 @@ function defineBlock(def) {
     }
 }
 
+// it is the most important part: it converts the services discovered via tweet in real Blockly blocks e and Python code
 function syncDynamicBlocks(services = discoveredServices, relationships = discoveredRelationships) {
     const svcMap = new Map(services.map(s => [`${s.thing}::${s.name}`, s]));
     const svcSig = services.map(s => [
@@ -443,7 +445,6 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
 
     const pyGen = getPyGenerator();
 
-    // 1. Blocchi per ogni singolo Servizio
     services.forEach(s => {
         if (!s.thing || !s.name) return;
 
@@ -477,7 +478,6 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
         }
     });
 
-    // 2. Blocchi per ogni Relationship pronta (con entrambi i device/servizi attivi)
     relationships.forEach(r => {
         const fsSvc = svcMap.get(`${r.fs_thing}::${r.fs_name}`);
         const ssSvc = svcMap.get(`${r.ss_thing}::${r.ss_name}`);
@@ -541,6 +541,7 @@ function syncDynamicBlocks(services = discoveredServices, relationships = discov
     updateToolbox();
 }
 
+//automatically updates the 3 categories of IOT in the IDE toolbar
 function updateToolbox() {
     if (!workspace) return;
     const sensorBlocks = [];
@@ -574,9 +575,7 @@ function updateCodePreview() {
     }
 }
 
-// -------------------------------------------------------------
-// 6. DEVICE & STATUS (Generico: guidato solo dai metadati Atlas)
-// -------------------------------------------------------------
+
 function fetchTelemetry() {
     fetch('/api/telemetry')
         .then(res => res.json())
@@ -600,6 +599,8 @@ function _isBinaryMeta(val, cmeta) {
     if (cmeta && cmeta.ptype === 'bool') return true;
     return typeof val === 'boolean';
 }
+
+// renders Device & status grid
 
 function renderTelemetry(telemetry) {
     const container = document.getElementById('telemetry-display');
@@ -663,9 +664,7 @@ function renderTelemetry(telemetry) {
     }).join('');
 }
 
-// -------------------------------------------------------------
-// 7. APP MANAGER (Save, Upload, Open, Activate, Stop, Delete)
-// -------------------------------------------------------------
+// App Manager
 function showManagerView() {
     document.getElementById('apps-manager-view').style.display = 'block';
     document.getElementById('apps-editor-view').style.display = 'none';
@@ -901,9 +900,9 @@ function fetchAppStatus() {
         .catch(err => console.warn('Status panel fetch warning:', err));
 }
 
-// -------------------------------------------------------------
-// 8. ESECUZIONE LIVE DALL'EDITOR (Run / Stop / Clear)
-// -------------------------------------------------------------
+
+// Editor
+
 function setEditorRunningUI(running) {
     const runBtn = document.getElementById('btn-run');
     const stopBtn = document.getElementById('btn-stop');
