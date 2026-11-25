@@ -1,0 +1,184 @@
+{
+  "name": "complete_semaphore",
+  "filename": "complete_semaphore.iot",
+  "blockly_state": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "atlas_rpi_fdf_turn_off_leds",
+          "id": ")?c7$*+FUp%Br$O#9SA~",
+          "x": -227,
+          "y": -338,
+          "next": {
+            "block": {
+              "type": "atlas_rpi_fdf_boot_diagnostics",
+              "id": ".uwMgl_fcReUJQjR^wrH",
+              "next": {
+                "block": {
+                  "type": "controls_whileUntil",
+                  "id": "0~RM8$6ZgRT_TEg1Oj,R",
+                  "fields": {
+                    "MODE": "WHILE"
+                  },
+                  "inputs": {
+                    "BOOL": {
+                      "block": {
+                        "type": "logic_boolean",
+                        "id": "2j)Eo~ft|.N!]c]ao#B5",
+                        "fields": {
+                          "BOOL": "TRUE"
+                        }
+                      }
+                    },
+                    "DO": {
+                      "block": {
+                        "type": "controls_if",
+                        "id": "Gjn/[H-k@=pqt|%|Pi)V",
+                        "extraState": {
+                          "elseIfCount": 1,
+                          "hasElse": true
+                        },
+                        "inputs": {
+                          "IF0": {
+                            "block": {
+                              "type": "logic_compare",
+                              "id": "z_Ewm/Y7Zy8~FUR@uD45",
+                              "fields": {
+                                "OP": "LT"
+                              },
+                              "inputs": {
+                                "A": {
+                                  "block": {
+                                    "type": "atlas_rpi_fdf_read_distance",
+                                    "id": "{gaYpE1?`_{CgI[z3X8M"
+                                  }
+                                },
+                                "B": {
+                                  "block": {
+                                    "type": "math_number",
+                                    "id": "]XbgA8?b@[OaIjur+HXc",
+                                    "fields": {
+                                      "NUM": 5
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "DO0": {
+                            "block": {
+                              "type": "atlas_rpi_fdf_set_leds",
+                              "id": "j3qFhqpq-_WYxwUj(QRZ",
+                              "fields": {
+                                "PARAM_0": 1,
+                                "PARAM_1": 0,
+                                "PARAM_2": 0
+                              }
+                            }
+                          },
+                          "IF1": {
+                            "block": {
+                              "type": "logic_operation",
+                              "id": "KPr9@KjF2}FPO@G@un:Z",
+                              "fields": {
+                                "OP": "AND"
+                              },
+                              "inputs": {
+                                "A": {
+                                  "block": {
+                                    "type": "logic_compare",
+                                    "id": "w%uuQ}%Ed-BQ[e;qR[X7",
+                                    "fields": {
+                                      "OP": "GTE"
+                                    },
+                                    "inputs": {
+                                      "A": {
+                                        "block": {
+                                          "type": "atlas_rpi_fdf_read_distance",
+                                          "id": "*S2owE#0r$rt{xi=%EO?"
+                                        }
+                                      },
+                                      "B": {
+                                        "block": {
+                                          "type": "math_number",
+                                          "id": "]:a*t8JA]Ly`3kCG=FO}",
+                                          "fields": {
+                                            "NUM": 5
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "B": {
+                                  "block": {
+                                    "type": "logic_compare",
+                                    "id": "E:xT$u`9vzlz1JE1LuML",
+                                    "fields": {
+                                      "OP": "LT"
+                                    },
+                                    "inputs": {
+                                      "A": {
+                                        "block": {
+                                          "type": "atlas_rpi_fdf_read_distance",
+                                          "id": "k.7pF#7i|}qrJ,iLJ/9i"
+                                        }
+                                      },
+                                      "B": {
+                                        "block": {
+                                          "type": "math_number",
+                                          "id": "0~]$[?aZWI$YE3!/lSJ*",
+                                          "fields": {
+                                            "NUM": 10
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "DO1": {
+                            "block": {
+                              "type": "atlas_rpi_fdf_set_leds",
+                              "id": "gRdsAC-WcZM{g8kp5MEY",
+                              "fields": {
+                                "PARAM_0": 0,
+                                "PARAM_1": 0,
+                                "PARAM_2": 1
+                              }
+                            }
+                          },
+                          "ELSE": {
+                            "block": {
+                              "type": "atlas_rpi_fdf_set_leds",
+                              "id": ";VJQ?9T2pGhQHUhDw.!2",
+                              "fields": {
+                                "PARAM_0": 0,
+                                "PARAM_1": 1,
+                                "PARAM_2": 0
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "next": {
+                    "block": {
+                      "type": "atlas_rpi_fdf_turn_off_leds",
+                      "id": "uW^z[ocp.,A}I]z8yT[,"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "code": "RPi_FDF.Turn_Off_LEDs()\nRPi_FDF.Boot_Diagnostics()\nwhile True:\n  if RPi_FDF.Read_Distance() < 5:\n    RPi_FDF.Set_Leds(1, 0, 0)\n  elif RPi_FDF.Read_Distance() >= 5 and RPi_FDF.Read_Distance() < 10:\n    RPi_FDF.Set_Leds(0, 0, 1)\n  else:\n    RPi_FDF.Set_Leds(0, 1, 0)\nRPi_FDF.Turn_Off_LEDs()"
+}
