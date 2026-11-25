@@ -360,7 +360,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
         return {"error": error_msg, "status": "unavailable"}
 
     if not found_service:
-        error_msg = f"Servizio '{service_name}' non disponibile o non registrato per '{thing_id}'"
+        error_msg = f"Service '{service_name}' not available or not registered in '{thing_id}'"
         print(f"[Atlas Warning] {error_msg}")
         return {"error": error_msg, "status": "unavailable"}
 
@@ -900,7 +900,7 @@ def _upsert_service_locked(
     else:
         REGISTERED_SERVICES.append(fields)
         target = fields
-        print(f"[Discovery] Servizio registrato: {thing_id}.{svc_name} [{svc_type}] (Inputs: {num_inputs})")
+        print(f"[Discovery] Service registered: {thing_id}.{svc_name} [{svc_type}] (Inputs: {num_inputs})")
     _ensure_device_entry(thing_id, svc_entity, svc_meta=target)
 
 
@@ -1034,7 +1034,7 @@ def process_tweet(tweet, source_ip=None):
                     tentry["observed_cycle_sec"] = gap if prev_cycle is None else (0.7 * prev_cycle + 0.3 * gap)
                     tentry["cycles_seen"] = tentry.get("cycles_seen", 0) + 1
                     if tentry["cycles_seen"] >= 1:
-                        if _prune_missed_in_cycle_locked(REGISTERED_SERVICES, thing_id, tentry.get("cycle_services", set()), "Servizio"):
+                        if _prune_missed_in_cycle_locked(REGISTERED_SERVICES, thing_id, tentry.get("cycle_services", set()), "Service"):
                             _prune_orphan_devices(thing_id)
                         _prune_missed_in_cycle_locked(DISCOVERED_RELATIONSHIPS, thing_id, tentry.get("cycle_relationships", set()), "Relazione")
                     tentry["cycle_start"] = now
@@ -1086,7 +1086,7 @@ def process_tweet(tweet, source_ip=None):
                     existing_rel.update(rel_fields)
                 else:
                     DISCOVERED_RELATIONSHIPS.append(rel_fields)
-                    print(f"[Discovery] Nuova Relazione rilevata: {thing_id}.{rel_name} [{kind}] ({fs_thing}.{fs_name} -> {ss_thing}.{ss_name})")
+                    print(f"[Discovery] New relationship discovered: {thing_id}.{rel_name} [{kind}] ({fs_thing}.{fs_name} -> {ss_thing}.{ss_name})")
 
 
 def _get_thing_ttls(info):
@@ -1132,7 +1132,7 @@ def start_heartbeat_monitor():
                 if expired_svcs:
                     REGISTERED_SERVICES[:] = [s for s in REGISTERED_SERVICES if s not in expired_svcs]
                     for s in expired_svcs:
-                        print(f"[Heartbeat] Servizio {s['thing']}.{s['name']} scaduto -> eliminato")
+                        print(f"[Heartbeat] Service {s['thing']}.{s['name']} expired -> deleted")
                     _prune_orphan_devices()
 
                 expired_rels = [
