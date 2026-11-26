@@ -1,0 +1,124 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{setspace}
+
+% Definizione colori
+\definecolor{labblue}{RGB}{18, 70, 160}
+
+% Configurazione collegamenti ipertestuali
+\hypersetup{
+    colorlinks=true,
+    linkcolor=labblue,
+    urlcolor=labblue
+}
+
+% Interlinea
+\setstretch{1.1}
+
+% Spaziatura elenchi
+\setlist{topsep=2pt, itemsep=1.5pt, parsep=0pt}
+
+% Spaziatura sezioni
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+
+\begin{document}
+\pagestyle{plain}
+
+% --- TITOLO CENTRATO ---
+\begin{center}
+    {\huge\bfseries\color{labblue} Atlas IoT Application IDE Development \& Demonstration Project}
+\end{center}
+
+\vspace{0.15cm}
+
+\noindent
+\textbf{Group name:} FDFgroup \\
+\textbf{Members:}
+\begin{itemize}
+    \item Filippo Del Duca
+    \item Filippo Gallinella
+    \item Daniele Maccagnan
+\end{itemize}
+
+% --- SEZIONE FOTO (3 colonne) ---
+\noindent
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{duke.jpeg} \\[3pt]
+    \small Filippo Del Duca
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{pippo.jpeg} \\[3pt]
+    \small Filippo Gallinella
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{daniele.jpeg} \\[3pt]
+    \small Daniele Maccagnan
+\end{minipage}
+
+\vspace{0.2cm}
+
+\noindent\href{https://youtu.be/NT3v4VRoVrw?is=hIk5pmaO2VGp6Lax}{\textbf{YouTube Video Demonstration Here}}
+
+\section*{Project Description}
+In this project we developed a web-based IDE that allows IoT developers to create, manage, and execute IoT applications within a VSS powered by the \textbf{Atlas middleware} and \textbf{IoT-DDL}. The server automatically scans the local network to discover Atlas Things, organizing their services and relationships. Using an editor powered by \textbf{Google Blockly} and Python, developers can compose, manage, and deploy custom applications, demonstrated through a \textbf{Smart Traffic Light \& Proximity Warning System}.
+
+\subsection*{Part I: Physical Layer \& IDE Backend}
+The architecture splits responsibilities between the physical IoT nodes and a Python-based IDE server (\texttt{server.py}):
+\begin{itemize}
+    \item \textbf{Atlas Thing Setup:} A Raspberry Pi runs the Atlas middleware configured via \texttt{Atlas\_IoTDDL.xml}. It periodically broadcasts JSON identity, entity, service, and relationship tweets while listening for service invocations.
+    \item \textbf{Discovery \& Execution Engine:} A background listener automatically populates registries (\texttt{DISCOVERED\_THINGS}, \texttt{REGISTERED\_SERVICES}, \texttt{DISCOVERED\_RELATIONSHIPS}), while a Python sandbox executes user apps and forwards service calls to Atlas.
+\end{itemize}
+
+\subsection*{Part II: Web IDE, Application Editor \& App Manager}
+The frontend is served via HTTP and communicates with the backend through REST APIs:
+\begin{itemize}
+    \item \textbf{Smart Space Overview:} Displays the IP address, live device telemetry, and organized tabs for \textbf{Things}, \textbf{Services}, and \textbf{Relationships} (order-based and condition-based).
+    \item \textbf{Visual \& Code Editor:} Combines \textbf{Google Blockly} with a Python editor to compose sequential, conditional, and loop-based workflows from discovered services.
+    \item \textbf{IoT App Manager:} Saves and loads \texttt{.iot} JSON apps in the \texttt{apps/} directory and manages their execution lifecycle (\textbf{Activate}, \textbf{Stop}, and \textbf{Delete}) with live status tracking.
+\end{itemize}
+
+% --- SCREENSHOT IDE AFFIANCATI ---
+\vspace{0.15cm}
+\noindent
+\begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.6cm,keepaspectratio]{ide_editor_one.jpeg} \\[2pt]
+    \footnotesize \textit{IDE Smart Space Discovery (Things, Services \& Relationships)}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.6cm,keepaspectratio]{ide_editor_two.jpeg} \\[2pt]
+    \footnotesize \textit{Blockly Visual Editor, App Manager \& Live Status Panel}
+\end{minipage}
+\vspace{0.2cm}
+
+\section*{Distribution of Effort}
+\begin{itemize}
+    \item \textbf{Filippo D.:} Python backend (\texttt{server.py}), network discovery listener, and sandboxed app execution engine.
+    \item \textbf{Filippo G.:} Raspberry Pi hardware setup and Google Blockly visual editor integration.
+    \item \textbf{Daniele M.:} Web IDE frontend and \texttt{Atlas\_IoTDDL.xml} configuration.
+    \item \textbf{All members:} REST APIs, \texttt{.iot} App Manager, Atlas middleware deployment, system integration, Smart Traffic Light demo testing, and presentation preparation.
+\end{itemize}
+
+\section*{Relative \% of Effort}
+\begin{itemize}
+    \item Filippo Del Duca: 33.3\%
+    \item Daniele Maccagnan: 33.3\%
+    \item Filippo Gallinella: 33.3\%
+\end{itemize}
+
+\end{document}

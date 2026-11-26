@@ -1,0 +1,160 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{setspace}
+
+% Definizione colori
+\definecolor{labblue}{RGB}{18, 70, 160}
+\definecolor{bordergray}{RGB}{210, 215, 222}
+
+% Comando helper per incorniciare gli screenshot chiari su sfondo bianco
+\newcommand{\framedshot}[2]{%
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.6pt}\color{bordergray}\fbox{\includegraphics[#1]{#2}}}%
+}
+
+% Configurazione collegamenti ipertestuali
+\hypersetup{
+    colorlinks=true,
+    linkcolor=labblue,
+    urlcolor=labblue
+}
+
+% Interlinea
+\setstretch{1.1}
+
+% Spaziatura elenchi
+\setlist{topsep=2pt, itemsep=1.5pt, parsep=0pt}
+
+% Spaziatura sezioni
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt}{3pt}
+
+\begin{document}
+\pagestyle{plain}
+
+% --- TITOLO CENTRATO ---
+\begin{center}
+    {\huge\bfseries\color{labblue} Atlas IoT Application IDE Development \& Demonstration Project}
+\end{center}
+
+\vspace{0.15cm}
+
+\noindent
+\textbf{Group name:} FDFgroup \\
+\textbf{Members:}
+\begin{itemize}
+    \item Filippo Del Duca
+    \item Filippo Gallinella
+    \item Daniele Maccagnan
+\end{itemize}
+
+% --- SEZIONE FOTO (3 colonne) ---
+\noindent
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{duke.jpeg} \\[3pt]
+    \small Filippo Del Duca
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{pippo.jpeg} \\[3pt]
+    \small Filippo Gallinella
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.32\textwidth}
+    \centering
+    \includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{daniele.jpeg} \\[3pt]
+    \small Daniele Maccagnan
+\end{minipage}
+
+\vspace{0.25cm}
+
+\noindent\href{https://youtu.be/NT3v4VRoVrw?is=hIk5pmaO2VGp6Lax}{\textbf{YouTube Video Demonstration Here}}
+
+\section*{Project Description}
+In this project we developed \texttt{dukproject}, a web-based IDE that allows IoT developers to create, manage, and execute IoT applications within a Virtual Smart Space (VSS) powered by the \textbf{Atlas middleware} and \textbf{IoT-DDL}. The server automatically scans the local network to discover Atlas Things, organizing their entities, services, and relationships without manual IP configuration. Using a dual visual/textual editor powered by \textbf{Google Blockly} and Python, developers can compose, manage, and deploy custom applications.
+
+As a demonstration use case, we implemented a \textbf{Smart Traffic Light \& Proximity Warning System} integrating an ultrasonic distance sensor (\texttt{HC-SR04}, exposing \texttt{Read\_Distance}) and a 3-LED traffic light actuator panel (\texttt{Boot\_Diagnostics}, \texttt{Set\_Red\_LED}, \texttt{Set\_Yellow\_LED}, \texttt{Set\_Green\_LED}, and \texttt{Turn\_Off\_LEDs}).
+
+\subsection*{Part I: Physical Layer \& IDE Backend}
+The architecture splits responsibilities between the physical IoT nodes and a Python-based IDE server (\texttt{server.py}) listening on HTTP port \texttt{5001}:
+\begin{itemize}
+    \item \textbf{Atlas Thing \& IoT-DDL Setup:} A Raspberry Pi runs the Atlas middleware configured via \texttt{Atlas\_IoTDDL.xml}, defining device metadata, sensor/actuator entities, services (including parameters, return types, and keywords), and relationships. It periodically broadcasts JSON tweet bursts (\texttt{Identity\_Thing}, \texttt{Identity\_Entity}, \texttt{Identity\_Language}, \texttt{Service}, and \texttt{Relationship}) over UDP Multicast (\texttt{232.1.1.1:1235}) while listening on TCP Unicast port \texttt{6668} for service invocations.
+    \item \textbf{Cycle-Aware Discovery \& Adaptive Timers:} A background listener populates thread-safe in-memory registries (\texttt{DISCOVERED\_THINGS}, \texttt{REGISTERED\_SERVICES}, \texttt{DISCOVERED\_RELATIONSHIPS}) independently for each device. By tracking the interval between consecutive \texttt{Identity\_Thing} tweets (with duplicate packet filtering), the server estimates each Thing's broadcast cycle and dynamically computes ordered expiration timers: marking silent nodes as \textit{Offline}, pruning stale services/relationships only after two consecutive missed cycles (to prevent UI flickering from UDP packet loss), and removing disconnected devices.
+    \item \textbf{Sandboxed Execution Engine:} Applications run inside an AST-validated Python sandbox using a dynamic \texttt{ThingProxy} wrapper that translates high-level calls (e.g., \texttt{RPi\_FDF.Read\_Distance()}) into TCP Unicast requests to port \texttt{6668}, performing automatic actuator cleanup when stopped.
+\end{itemize}
+
+\subsection*{Part II: Web IDE, Application Editor \& App Manager}
+The frontend (\texttt{static/index.html}, \texttt{app.js}, \texttt{style.css}) is served via HTTP and communicates with the backend through REST APIs (\texttt{/api/*}):
+\begin{itemize}
+    \item \textbf{Smart Space Overview:} Displays the local network IP address, live sensor and actuator telemetry (\textit{Device \& Status}), and organized tabs for \textbf{Things}, \textbf{Services} (categorized into sensor and actuator services with DDL keywords), and \textbf{Relationships} (\textit{order-based} and \textit{condition-based}).
+    \item \textbf{Visual \& Code Editor:} Combines \textbf{Google Blockly} with a Python code editor to compose sequential workflows, conditional triggers, and loops from discovered services, supporting instant \textbf{Run/Stop} testing and workspace clearing.
+    \item \textbf{IoT App Manager:} Saves and loads JSON applications with automatic \texttt{.iot} extension handling inside the \texttt{apps/} working directory, managing their background execution lifecycle (\textbf{Activate}, \textbf{Stop}, and \textbf{Delete}) with live status tracking (\textit{active}, \textit{inactive}, or \textit{completed}) and execution logs.
+\end{itemize}
+
+% --- SEZIONE SCREENSHOT BEN DISTANZIATI ---
+\subsection*{IDE Interface \& Smart Space Discovery Screenshots}
+
+% 1. Things Tab (larga, centrata a tutta larghezza)
+\begin{center}
+    \framedshot{width=0.92\textwidth}{discovery_things.jpeg} \\[3pt]
+    \footnotesize \textit{Figure 1: Discovered Atlas Things tab showing Thing ID, IP address, VSS space, entities, and online status.}
+\end{center}
+
+\vspace{0.3cm}
+
+% 2. Services Tab (larga, centrata a tutta larghezza)
+\begin{center}
+    \framedshot{width=0.92\textwidth}{discovery_services.jpeg} \\[3pt]
+    \footnotesize \textit{Figure 2: Available Services tab listing Sensor and Actuator microservices, inputs, and return types.}
+\end{center}
+
+\vspace{0.3cm}
+
+% 3. Relationships Tab (larga, centrata a tutta larghezza)
+\begin{center}
+    \framedshot{width=0.92\textwidth}{discovery_relationships.jpeg} \\[3pt]
+    \footnotesize \textit{Figure 3: Discovered Relationships tab displaying order-based and condition-based service dependencies.}
+\end{center}
+
+\vspace{0.4cm}
+
+% 4 & 5. App Manager & Blockly Editor (2 colonne ben distanziate e proporzionate)
+\noindent
+\begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedshot{width=\linewidth}{ide_editor_one.jpeg} \\[4pt]
+    \footnotesize \textit{Figure 4: IoT Application Manager (\texttt{.iot} files), live Device \& Status telemetry, Execution Logs, and App Status Panel.}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.47\textwidth}
+    \centering
+    \framedshot{width=\linewidth}{ide_editor_two.jpeg} \\[4pt]
+    \footnotesize \textit{Figure 5: Google Blockly visual workspace with real-time Generated Python Code preview and execution controls.}
+\end{minipage}
+
+\vspace{0.35cm}
+
+\section*{Distribution of Effort}
+\begin{itemize}
+    \item \textbf{Filippo D.:} Python backend (\texttt{server.py}), UDP multicast discovery listener, adaptive cycle/heartbeat timers, and AST sandboxed app execution engine.
+    \item \textbf{Filippo G.:} Raspberry Pi hardware wiring (HC-SR04 sensor \& traffic light LEDs) and Google Blockly visual editor integration.
+    \item \textbf{Daniele M.:} Web IDE frontend (\texttt{index.html}, \texttt{app.js}, \texttt{style.css}) and \texttt{Atlas\_IoTDDL.xml} device/service configuration.
+    \item \textbf{All members:} REST APIs, \texttt{.iot} App Manager lifecycle, Atlas middleware deployment, system integration, Smart Traffic Light demo testing, and presentation preparation.
+\end{itemize}
+
+\section*{Relative \% of Effort}
+\begin{itemize}
+    \item Filippo Del Duca: 33.3\%
+    \item Daniele Maccagnan: 33.3\%
+    \item Filippo Gallinella: 33.3\%
+\end{itemize}
+
+\end{document}
