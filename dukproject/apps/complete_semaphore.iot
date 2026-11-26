@@ -36,7 +36,7 @@
                         "type": "controls_if",
                         "id": "Gjn/[H-k@=pqt|%|Pi)V",
                         "extraState": {
-                          "elseIfCount": 1,
+                          "elseIfCount": 2,
                           "hasElse": true
                         },
                         "inputs": {
@@ -151,6 +151,43 @@
                               }
                             }
                           },
+                          "IF2": {
+                            "block": {
+                              "type": "logic_compare",
+                              "id": "57iT{H)HEiM7]B,0P?+U",
+                              "fields": {
+                                "OP": "GT"
+                              },
+                              "inputs": {
+                                "A": {
+                                  "block": {
+                                    "type": "atlas_rpi_fdf_read_distance",
+                                    "id": "GY1g@1{:(+s6P;#5KzRX"
+                                  }
+                                },
+                                "B": {
+                                  "block": {
+                                    "type": "math_number",
+                                    "id": "C1S_Amn.T(9W/2qlsQR4",
+                                    "fields": {
+                                      "NUM": 20
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "DO2": {
+                            "block": {
+                              "type": "atlas_rpi_fdf_set_leds",
+                              "id": "04B/d)%9W,+jN:`rMvFI",
+                              "fields": {
+                                "PARAM_0": 1,
+                                "PARAM_1": 1,
+                                "PARAM_2": 1
+                              }
+                            }
+                          },
                           "ELSE": {
                             "block": {
                               "type": "atlas_rpi_fdf_set_leds",
@@ -180,5 +217,5 @@
       ]
     }
   },
-  "code": "RPi_FDF.Turn_Off_LEDs()\nRPi_FDF.Boot_Diagnostics()\nwhile True:\n  if RPi_FDF.Read_Distance() < 5:\n    RPi_FDF.Set_Leds(1, 0, 0)\n  elif RPi_FDF.Read_Distance() >= 5 and RPi_FDF.Read_Distance() < 10:\n    RPi_FDF.Set_Leds(0, 0, 1)\n  else:\n    RPi_FDF.Set_Leds(0, 1, 0)\nRPi_FDF.Turn_Off_LEDs()"
+  "code": "RPi_FDF.Turn_Off_LEDs()\nRPi_FDF.Boot_Diagnostics()\nwhile True:\n  if RPi_FDF.Read_Distance() < 5:\n    RPi_FDF.Set_Leds(1, 0, 0)\n  elif RPi_FDF.Read_Distance() >= 5 and RPi_FDF.Read_Distance() < 10:\n    RPi_FDF.Set_Leds(0, 0, 1)\n  elif RPi_FDF.Read_Distance() > 20:\n    RPi_FDF.Set_Leds(1, 1, 1)\n  else:\n    RPi_FDF.Set_Leds(0, 1, 0)\nRPi_FDF.Turn_Off_LEDs()"
 }
