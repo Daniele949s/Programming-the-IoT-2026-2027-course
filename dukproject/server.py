@@ -701,6 +701,7 @@ def activate_app(filename):
         "name": app_name,
         "status": "active",
         "stop_event": stop_event,
+        "logs": logs,
     }
     ACTIVE_APPS[filename] = entry
 
@@ -768,6 +769,7 @@ def get_app_statuses():
             "filename": v["filename"],
             "name": v["name"],
             "status": v["status"],
+            "logs": list(v.get("logs", [])),
         }
         for v in ACTIVE_APPS.values()
     ]

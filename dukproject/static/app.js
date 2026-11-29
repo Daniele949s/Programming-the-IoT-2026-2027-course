@@ -896,6 +896,17 @@ function fetchAppStatus() {
                     </tr>
                 `;
             }).join('');
+
+            const editorOpen = document.getElementById('apps-editor-view')?.style.display !== 'none';
+            if (!editorOpen && apps.length > 0) {
+                const targetApp = apps.find(a => a.status === 'active') || apps[apps.length - 1];
+                if (targetApp && Array.isArray(targetApp.logs)) {
+                    const logEl = document.getElementById('log-output');
+                    logEl.textContent = targetApp.logs.length
+                        ? `[${targetApp.name}]\n` + targetApp.logs.join('\n')
+                        : `[${targetApp.name}] Running (no logs yet)...`;
+                }
+            }
         })
         .catch(err => console.warn('Status panel fetch warning:', err));
 }
