@@ -20,4 +20,4 @@ After the changes it will be enough to save and go back to the Apps tab and acti
 We created a demo App which emulates a distance sensor linked to a traffic semaphore. The app was built using Sensor, Actuator, Logic and Loop blocks. Based on the distance sensed by the sensor the semaphore changes color. In the dashboard it is also possible to see the sensed distance and the real-time color of the semaphore.
 
 5. The last clip shows what happens to discovered services when the device disappears, or in our case when Atlas is stopped on the Raspberry.
-The edge doesn't receive tweets and first the device is shown as offline and then all services and relatioships linked to tthat device disappear from the dashboard, meaning the device is not part of the Smart Space anymore and its services are not avaliable anymore. 
+The edge lo longer receives tweets and first the device is shown as offline and then all services and relatioships linked to that device disappear from the dashboard, meaning the device is not part of the Smart Space anymore and its services are not avaliable anymore. 
