@@ -343,7 +343,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
     """This is the function used to activate a service/method.
     It sends a TCP tweet too Atlas giving all the needed informations to execute the command"""
     if not thing_id:
-        return {"error": "Thing ID mancante", "status": "unavailable"}
+        return {"error": "Missing Thing ID", "status": "unavailable"}
 
     inputs = [] if inputs is None else (inputs if isinstance(inputs, list) else [inputs])
 
@@ -355,7 +355,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
         )
 
     if not thing_info or thing_info.get("status") == "offline":
-        error_msg = f"Thing '{thing_id}' non attivo o non scoperto nello Smart Space"
+        error_msg = f"Thing '{thing_id}' is not active or not discovered in the Smart Space"
         print(f"[Atlas Warning] {error_msg}")
         return {"error": error_msg, "status": "unavailable"}
 
@@ -366,7 +366,7 @@ def call_atlas(service_name, inputs=None, thing_id=None):
 
     target_ip = thing_info.get("ip")
     if not target_ip or target_ip == "0.0.0.0":
-        return {"error": f"Indirizzo IP non valido per '{thing_id}'", "status": "unavailable"}
+        return {"error": f"Invalid IP address for '{thing_id}'", "status": "unavailable"}
 
     entity_id = found_service.get("entity", "DefaultEntity")
     target_port = int(thing_info.get("port") or ATLAS_PORT)
@@ -564,7 +564,7 @@ def _run_sandboxed_code(code, stop_event, logs):
         exec(compiled, env)
     except NameError as e:
         missing = getattr(e, "name", None) or str(e)
-        raise RuntimeError(f"Thing o simbolo '{missing}' non attivo o non scoperto nello Smart Space")
+        raise RuntimeError(f"Thing or symbol '{missing}' is not active or not discovered in the Smart Space")
 
 
 def cleanup_discovered_actuators():
@@ -674,7 +674,7 @@ def save_app_file(data):
     with open(fpath, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
 
-    print(f"[App Manager] App salvata in: {fpath}")
+    print(f"[App Manager] App saved to: {fpath}")
     return {"status": "saved", "filename": filename, "name": app_name}
 
 
@@ -683,7 +683,7 @@ def activate_app(filename):
     filename = sanitize_iot_filename(filename)
     fpath = os.path.join(APPS_DIR, filename)
     if not os.path.exists(fpath):
-        return {"error": f"File {filename} non trovato"}
+        return {"error": f"File {filename} not found"}
 
     with open(fpath, "r", encoding="utf-8") as f:
         app_data = json.load(f)
@@ -721,7 +721,7 @@ def activate_app(filename):
     th = threading.Thread(target=run_thread, daemon=True)
     entry["thread"] = th
     th.start()
-    print(f"[App Lifecycle] {app_name} attivata -> active")
+    print(f"[App Lifecycle] {app_name} activated -> active")
     return {
         "status": "activated",
         "app": {"filename": filename, "name": app_name, "status": "active"},
@@ -742,10 +742,10 @@ def stop_app(filename):
         if th and th.is_alive():
             th.join(timeout=3.5)
         cleanup_discovered_actuators()
-        print(f"[App Lifecycle] {entry['name']} arrestata -> stopped")
+        print(f"[App Lifecycle] {entry['name']} stopped -> stopped")
         return {"status": "stopped", "telemetry": get_telemetry_snapshot()}
     if entry["status"] == "completed":
-        return {"error": "L'app è già terminata spontaneamente (Completed)"}
+        return {"error": "The app has already finished spontaneously (Completed)"}
     return {"status": entry["status"], "telemetry": get_telemetry_snapshot()}
 
 
@@ -757,9 +757,9 @@ def delete_app(filename):
     fpath = os.path.join(APPS_DIR, filename)
     if os.path.exists(fpath):
         os.remove(fpath)
-        print(f"[App Manager] Eliminato file {filename} dalla working directory")
+        print(f"[App Manager] Deleted file {filename} from the working directory")
         return {"status": "deleted"}
-    return {"error": "File non trovato"}
+    return {"error": "File not found"}
 
 
 def get_app_statuses():
@@ -941,7 +941,7 @@ def _prune_missed_in_cycle_locked(items, thing_id, seen_names, label):
                     removed.append(item)
     for item in removed:
         items.remove(item)
-        print(f"[Heartbeat] {label} {thing_id}.{item['name']} assente per 2 cicli -> rimosso")
+        print(f"[Heartbeat] {label} {thing_id}.{item['name']} missing for 2 cycles -> removed")
     return bool(removed)
 
 
@@ -1026,7 +1026,7 @@ def process_tweet(tweet, source_ip=None):
                     except ValueError:
                         pass
             else:
-                # Identity_Thing segna l'inizio di un nuovo ciclo di annuncio Atlas
+                # Identity_Thing marks the start of a new Atlas announcement cycle
                 if tweet.get("Thing_Name") or tweet.get("Name"):
                     tentry["name"] = tweet.get("Thing_Name") or tweet.get("Name")
 
@@ -1038,7 +1038,7 @@ def process_tweet(tweet, source_ip=None):
                     if tentry["cycles_seen"] >= 1:
                         if _prune_missed_in_cycle_locked(REGISTERED_SERVICES, thing_id, tentry.get("cycle_services", set()), "Service"):
                             _prune_orphan_devices(thing_id)
-                        _prune_missed_in_cycle_locked(DISCOVERED_RELATIONSHIPS, thing_id, tentry.get("cycle_relationships", set()), "Relazione")
+                        _prune_missed_in_cycle_locked(DISCOVERED_RELATIONSHIPS, thing_id, tentry.get("cycle_relationships", set()), "Relationship")
                     tentry["cycle_start"] = now
                     tentry["cycle_services"] = set()
                     tentry["cycle_relationships"] = set()
@@ -1120,7 +1120,7 @@ def start_heartbeat_monitor():
                     age = now - info.get("last_seen", now)
                     if age > remove_sec:
                         _remove_thing_locked(tid)
-                        print(f"[Heartbeat] Thing {tid} scaduto ({age:.1f}s > {remove_sec:.1f}s) -> eliminato")
+                        print(f"[Heartbeat] Thing {tid} expired ({age:.1f}s > {remove_sec:.1f}s) -> deleted")
                     elif age > offline_sec and info.get("status") != "offline":
                         info["status"] = "offline"
                         for dev in DEVICE_STATUS.values():
@@ -1144,7 +1144,7 @@ def start_heartbeat_monitor():
                 if expired_rels:
                     DISCOVERED_RELATIONSHIPS[:] = [r for r in DISCOVERED_RELATIONSHIPS if r not in expired_rels]
                     for r in expired_rels:
-                        print(f"[Heartbeat] Relazione {r['thing']}.{r['name']} scaduta -> eliminata")
+                        print(f"[Heartbeat] Relationship {r['thing']}.{r['name']} expired -> deleted")
 
     threading.Thread(target=monitor, daemon=True).start()
 
@@ -1192,9 +1192,9 @@ def start_multicast_listener():
                     if s_idx != -1 and e_idx >= s_idx:
                         process_tweet(parse_atlas_json(raw_str[s_idx:e_idx + 1]), addr[0])
                 except Exception as e:
-                    print(f"[Tweet Listener Warning] Errore parsing JSON da {addr[0]}: {e}")
+                    print(f"[Tweet Listener Warning] JSON parsing error from {addr[0]}: {e}")
         except Exception as e:
-            print(f"[Tweet Listener Error] Multicast non attivo ({e}).")
+            print(f"[Tweet Listener Error] Multicast not active ({e}).")
 
     threading.Thread(target=listen, daemon=True).start()
 
