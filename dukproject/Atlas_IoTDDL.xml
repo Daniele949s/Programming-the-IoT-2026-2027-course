@@ -223,25 +223,25 @@
     pinMode(20, OUTPUT);                                                              
     pinMode(16, OUTPUT);                                                              
                                                                                       
-    // Test LED Rosso                                                                 
+    // Red LED Test                                                                   
     digitalWrite(21, HIGH);                                                           
     digitalWrite(20, LOW);                                                            
     digitalWrite(16, LOW);                                                            
     delay(600);                                                                       
                                                                                       
-    // Test LED Giallo                                                                
+    // Yellow LED Test                                                                
     digitalWrite(21, LOW);                                                            
     digitalWrite(20, HIGH);                                                           
     digitalWrite(16, LOW);                                                            
     delay(600);                                                                       
                                                                                       
-    // Test LED Verde                                                                 
+    // Green LED Test                                                                 
     digitalWrite(21, LOW);                                                            
     digitalWrite(20, LOW);                                                            
     digitalWrite(16, HIGH);                                                           
     delay(600);                                                                       
                                                                                       
-    // Spegnimento finale                                                             
+    // Final turn off                                                                 
     digitalWrite(21, LOW);                                                            
     digitalWrite(20, LOW);                                                            
     digitalWrite(16, LOW);   

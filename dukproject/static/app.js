@@ -299,7 +299,7 @@ function fetchRelationships() {
 }
 
 // -------------------------------------------------------------
-// 5. BLOCKLY EDITOR & GENERAZIONE DINAMICA BLOCCHI
+// 5. BLOCKLY EDITOR & DYNAMIC BLOCK GENERATION
 // -------------------------------------------------------------
 function _buildToolboxConfig(sensorBlocks = [], actuatorBlocks = [], relationshipBlocks = []) {
     return {
@@ -423,7 +423,7 @@ function defineBlock(def) {
     }
 }
 
-// it is the most important part: it converts the services discovered via tweet in real Blockly blocks e and Python code
+// it is the most important part: it converts the services discovered via tweet in real Blockly blocks and Python code
 function syncDynamicBlocks(services = discoveredServices, relationships = discoveredRelationships) {
     const svcMap = new Map(services.map(s => [`${s.thing}::${s.name}`, s]));
     const svcSig = services.map(s => [
