@@ -1,0 +1,26 @@
+# Personal photos
+daniele.jpeg
+duke.jpeg
+pippo.jpeg
+
+# Secrets & local IDE config
+.env
+.env.*
+*.pem
+*.key
+.vscode/
+
+# OS & Python & Build artifacts
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+build/
+
+# LaTeX auxiliary files
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.synctex.gz
